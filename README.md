@@ -1,9 +1,16 @@
 # Установка Kali Linux на планшет OnePlus Pad 2
 
+> **Авторство:** всё портирование и адаптация Kali Linux для OnePlus Pad 2 (исследование, патчи ядра и драйверов, CI‑сборка, отладка и документация) выполнены ИИ‑агентом. Владелец репозитория предоставил устройство для тестов и не присваивает себе авторство портирования.
+
 Пошаговая инструкция по установке нативной Kali Linux (`kali-rolling`, arm64) на OnePlus Pad 2 (OPD2403, кодовое имя `caihong`, Snapdragon 8 Gen 3 / SM8650) с сохранением Android (OxygenOS) и выбором ОС при загрузке.
 
 > **Только для OPD2403 (`caihong`).** Не подходит для OnePlus Pad 2 Pro (`OPD2413`, `erhai`) и других устройств.
 > Все действия — на ваш риск. Никогда не прошивайте OTA/образы загрузочной цепочки (`xbl*`, `tz`, `abl`, `hyp`, `aop`, `uefi`, `devinfo`, `persist`, `modem*`) и не используйте EDL: возможен необратимый откат/окирпичивание.
+
+## Два репозитория проекта
+
+- **[oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install)** (этот репозиторий) — пошаговая инструкция по сборке, установке, настройке и откату.
+- **[pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)** — публичные файлы сборки: workflow GitHub Actions, скрипты, патчи, конфиг ядра и прошивки для встроенных драйверов USB‑донглов. В нём нет готовых образов и персональных данных: каждый собирает образы из своих per‑unit данных в приватной копии (подробности — в README репозитория сборки).
 
 ## Что получится
 
@@ -18,7 +25,7 @@
 - OnePlus Pad 2 `OPD2403` (`caihong`), OxygenOS с уже разблокированным загрузчиком (fastboot).
 - Компьютер с USB‑2.0 кабелем/хабом (USB 3 в fastboot может ронять ABL), `fastboot`, `adb`, `python3`.
 - Оригинальный полный бэкап разделов и OTA ровно вашей версии OxygenOS — для откатов и извлечения собственных (per‑unit) бинарников.
-- Аккаунт GitHub и приватный репозиторий сборки: сборка ядра/rootfs/ESP идёт в GitHub Actions (ARM64‑раннеры), локальная кросс‑сборка не требуется.
+- Аккаунт GitHub и приватная копия публичного репозитория сборки **[pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: сборка ядра/rootfs/ESP идёт в GitHub Actions (ARM64‑раннеры), локальная кросс‑сборка не требуется.
 - Запас времени (~1 час) и стабильное питание.
 
 ## Безопасность и бэкапы (сделать до любых записей)
@@ -53,14 +60,20 @@ gpt-linux.py make --gib 180 --esp-mib 512
 
 ## Сборка образов в GitHub Actions
 
-В приватном репозитории сборки (`Invoker89/pad2-kali-build`, workflow `pad2-kali-native-esp`) используются `conasg/pad2-os` (pinned) и `conasg/pad2-linux` (pinned commit ядра):
+Все файлы сборки лежат в публичном репозитории **[Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: workflow GitHub Actions, скрипты, патчи, `config/usb-dongles.fragment` и прошивки для встроенных драйверов USB‑донглов (`config/firmware/`). Публичный репозиторий не содержит готовых образов и персональных данных; подробная пошаговая инструкция «как собрать» — в его README.
 
-1. ядро `7.3.0-caihong` (конфиг USB‑донглов — `config/usb-dongles.fragment`, кэш ядра по ключу);
-2. модуль панели `panel_novatek_nt36532.ko` с патчем `scripts/patch-nt36532.py` (power‑cycle унаследованной панели — иначе артефакты/полосы на экране);
-3. патч `scripts/patch-kernel-logs.py` (тихие логи загрузки) и прошивки в initramfs (`config/firmware/…`: rtl8192eu, rtw88/8812a, 8821a, rtl_bt/8821a);
-4. initramfs + `EFI/PAD2/LINUX` (`Image.efi`, `pad2.dtb` с правкой ramoops и Bluetooth‑адресом, `initrd.gz`, `cmdline.utf16`, манифест `LINUX.BIN`) и `esp-native-dbg.img.xz`.
+Если коротко:
 
-Rootfs Kali (`rootfs.img`, ext4 `caihong-root`) собирается отдельным workflow (`pad2-kali-build`) из `kali-rolling` arm64 (mmdebstrap) с сервисами/модулями pad2-os. UEFI Shelf — `pad2-uefi-shelf-avb.img` из pad2-os.
+1. Сделайте **приватную копию** репозитория сборки: на его странице нажмите **Use this template → Create a new repository**, выберите **Private**. Свои бэкапы и blob’ы в публичный репозиторий загружать нельзя.
+2. Подготовьте собственные per‑unit данные по `conasg/pad2-os/docs/INSTALL.md` (раздел 2): бэкап разделов и GPT, `blobs/`, архив `pad2-blobs.tar` + `pad2-blobs.tar.sha256`, свой **публичный** SSH‑ключ `ssh-public-key.pub`. В приватной копии создайте релиз с тегом `pad2-artifacts` и прикрепите к нему `pad2-blobs.tar`, `pad2-blobs.tar.sha256`, `sda-gpt-primary.img`, `sda-gpt-backup.img`, `ssh-public-key.pub`.
+3. Запустите workflow **`pad2-kali-build`** (значения по умолчанию: `kali-linux-default,kali-desktop-xfce`, `linux` 180 ГиБ, rootfs 16G, `publish_release=true`). Он соберёт rootfs (`rootfs.img.zst` в артефакте `pad2-kali-arm64-<run_id>`), UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT‑образы, UKI и `esp-layout.json` в релизе `pad2-artifacts`. Первый запуск занимает ~1–1,5 часа (ядро ~45–50 минут), повторные — быстрее.
+4. Запустите workflow **`pad2-kali-native-esp`**. Если укажете параметр `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) — он будет подставлен в DTB; иначе адрес берётся из `unit/bt_bdaddr` внутри вашего `pad2-blobs.tar` (или из локального `config/bt_bdaddr`). Workflow соберёт рабочую ESP для меню Shelf: `esp-native-dbg.img.xz` и `SHA256SUMS.native` в релизе `pad2-artifacts`.
+5. Скачайте итоговые файлы, сверяя sha256 по `SHA256SUMS` / `SHA256SUMS.native`:
+   - `rootfs.img` — распакуйте `rootfs.img.zst` из артефакта `pad2-kali-build` (`zstd -d rootfs.img.zst -o rootfs.img`);
+   - `esp-native-dbg.img` — распакуйте `esp-native-dbg.img.xz` из релиза (`xz -d esp-native-dbg.img.xz`);
+   - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — из релиза `pad2-artifacts`.
+
+Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v6`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`) и решение частых проблем описаны в README репозитория сборки.
 
 ## Установка
 
@@ -71,7 +84,7 @@ adb reboot bootloader
 fastboot getvar current-slot          # ожидается a
 fastboot getvar partition-size:linux  # 188743680 KiB (180 GiB)
 fastboot flash linux rootfs.img
-fastboot flash esp   esp.img
+fastboot flash esp   esp-native-dbg.img
 fastboot -w
 ```
 
@@ -215,4 +228,5 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 
 - `conasg/pad2-os` — UEFI Shelf, скрипты pad2 (`gpt-linux.py`, build‑*), blobs.
 - `conasg/pad2-linux` — ядро 7.3 для caihong.
-- `Invoker89/pad2-kali-build` — приватный CI: сборка ядра/модулей/initramfs/ESP и Kali rootfs.
+- [Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build) — публичный набор для сборки (workflow, скрипты, патчи, конфиг и прошивки для донглов); приватные per‑unit данные в него не входят.
+- [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — эта инструкция.
