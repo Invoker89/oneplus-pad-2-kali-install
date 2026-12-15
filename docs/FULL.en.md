@@ -4,15 +4,14 @@
 
 Step-by-step guide to installing native Kali Linux (`kali-rolling`, arm64) on the OnePlus Pad 2 (OPD2403, codename `caihong`, Snapdragon 8 Gen 3 / SM8650) while keeping Android (OxygenOS) and choosing the OS at boot.
 
-**Russian version:** [README.md](README.md)
+**Russian version:** [FULL.ru.md](FULL.ru.md) (short Russian quick-start: [../README.md](../README.md))
 
 > **Only for OPD2403 (`caihong`).** Not suitable for the OnePlus Pad 2 Pro (`OPD2413`, `erhai`) or other devices.
 > Everything you do is at your own risk. Never flash OTA images or boot-chain partitions (`xbl*`, `tz`, `abl`, `hyp`, `aop`, `uefi`, `devinfo`, `persist`, `modem*`) and never use EDL: this may cause an irreversible rollback or a brick.
 
-## The two project repositories
+## One repository
 
-- **[oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install)** (this repository) — step-by-step build, installation, setup and rollback instructions.
-- **[pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)** — public build files: GitHub Actions workflows, scripts, patches, kernel config and firmware for in-tree USB dongle drivers. It contains no prebuilt images and no personal data: everyone builds images from their own per-unit data in a private copy (see the build repository README for details).
+Everything is here: `.github/workflows/` (GitHub Actions build), `scripts/`, `config/` (dongle config and firmware), `tools/`, `tests/` and this guide. The repository contains no prebuilt images and no personal data: everyone builds images from their own per-unit data in a private copy.
 
 ## What you get
 
@@ -28,7 +27,7 @@ Step-by-step guide to installing native Kali Linux (`kali-rolling`, arm64) on th
 - OnePlus Pad 2 `OPD2403` (`caihong`) with an already unlocked bootloader (fastboot).
 - A computer with a USB 2.0 cable/hub (USB 3 can crash ABL in fastboot), `fastboot`, `adb`, `python3`.
 - A full original backup of partitions and a matching OxygenOS OTA of your exact version — for rollbacks and for extracting your own (per-unit) binaries.
-- A GitHub account and a private copy of the public build repository **[pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: the kernel/rootfs/ESP build runs in GitHub Actions (ARM64 runners); no local cross-compilation is needed.
+- A GitHub account and a private copy of this repository (**Use this template → Private**): the kernel/rootfs/ESP build runs in GitHub Actions (ARM64 runners); no local cross-compilation is needed.
 - About an hour of time and stable power.
 
 ## First-steps checklist
@@ -36,7 +35,7 @@ Step-by-step guide to installing native Kali Linux (`kali-rolling`, arm64) on th
 - [ ] Confirm the device is a **OnePlus Pad 2 `OPD2403` (`caihong`)**, not a Pad 2 Pro `OPD2413`.
 - [ ] Make and verify a full partition/GPT backup and keep the OxygenOS OTA of your exact version.
 - [ ] Unlock the bootloader (if not done yet) and get root ADB for the backup following `conasg/pad2-os/docs/INSTALL.md`.
-- [ ] Create a private copy of `Invoker89/pad2-kali-build` (**Use this template → Create a new repository → Private**) and enable Actions + Workflow permissions: Read and write in it.
+- [ ] Create a private copy of this repository (**Use this template → Create a new repository → Private**) and enable Actions + Workflow permissions: Read and write in it.
 - [ ] Create a release `pad2-artifacts`, upload `pad2-backup.tar` (or `.part-*` parts) and the OTA (as `OTA.zip.part-*` parts or via `ota_url`), run `pad2-kali-blobs-prepare`, and add your `ssh-public-key.pub`.
 - [ ] Run `pad2-kali-all`, download `rootfs.img`, `esp-native-dbg.img`, `pad2-uefi-shelf-avb.img` and the GPT images, and verify sha256.
 - [ ] Write the GPT as described in "Partition layout", flash `rootfs.img` and `esp-native-dbg.img`, run `fastboot -w`, and boot Android once.
@@ -54,7 +53,7 @@ Save and verify sha256 of:
 
 ## Building images in GitHub Actions
 
-All build files live in the public repository **[Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: GitHub Actions workflows, scripts, patches, `config/usb-dongles.fragment` and firmware for the in-tree USB dongle drivers (`config/firmware/`). The public repository contains no prebuilt images and no personal data; see its README for the detailed build instructions.
+All build files live in this same repository: `.github/workflows/`, `scripts/`, `config/` (`usb-dongles.fragment` and `config/firmware/`), `tools/`, `tests/`. The public repository contains no prebuilt images and no personal data; detailed build instructions are in [BUILD.ru.md](BUILD.ru.md).
 
 In short:
 
@@ -69,7 +68,7 @@ In short:
    - `esp-native-dbg.img` — decompress `esp-native-dbg.img.xz` from the release (`xz -d esp-native-dbg.img.xz`);
    - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — from the `pad2-artifacts` release.
 
-The `pad2-kali-native-esp` workflow builds kernel `7.3.0-caihong` from `conasg/pad2-linux` (pinned commit from `pad2-os/kernel.lock`) with `config/usb-dongles.fragment` and the `scripts/patch-kernel-logs.py` patch (kernel cache key `caihong-kernel-v6`), the panel module `panel_novatek_nt36532.ko` with `scripts/patch-nt36532.py`, the initramfs with `config/firmware/`, the splash and `pad2.dtb` (ramoops + Bluetooth address). The `pad2-kali-build` workflow builds the Kali rootfs (`kali-rolling` arm64, mmdebstrap) with pad2-os services/modules and our settings from `scripts/kali-rootfs-hook.sh`, the UEFI Shelf from `pad2-os`, and the UKI. Additional workflows (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), the `tools/prepare-inputs.sh` helper and troubleshooting are described in the build repository README.
+The `pad2-kali-native-esp` workflow builds kernel `7.3.0-caihong` from `conasg/pad2-linux` (pinned commit from `pad2-os/kernel.lock`) with `config/usb-dongles.fragment` and the `scripts/patch-kernel-logs.py` patch (kernel cache key `caihong-kernel-v6`), the panel module `panel_novatek_nt36532.ko` with `scripts/patch-nt36532.py`, the initramfs with `config/firmware/`, the splash and `pad2.dtb` (ramoops + Bluetooth address). The `pad2-kali-build` workflow builds the Kali rootfs (`kali-rolling` arm64, mmdebstrap) with pad2-os services/modules and our settings from `scripts/kali-rootfs-hook.sh`, the UEFI Shelf from `pad2-os`, and the UKI. Additional workflows (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), the `tools/prepare-inputs.sh` helper and troubleshooting are described in [BUILD.ru.md](BUILD.ru.md).
 
 ## Partition layout
 
@@ -284,7 +283,7 @@ The settings in this section (brightness, dongle udev names, `switch_usb_mode=0`
 
 ## If something goes wrong
 
-Typical build workflow errors (more details in the `pad2-kali-build` README):
+Typical build workflow errors (more details in [BUILD.ru.md](BUILD.ru.md)):
 
 - **`release not found` / `failed to download ... from release pad2-artifacts`** — the private copy has no release tagged `pad2-artifacts` or it lacks files. Create the release: *Releases → Draft a new release → tag `pad2-artifacts` → Publish release*; for `pad2-kali-build`/`pad2-kali-native-esp` the release must contain `pad2-blobs.tar`, `pad2-blobs.tar.sha256`, `sda-gpt-primary.img`, `sda-gpt-backup.img`, `ssh-public-key.pub` (and `esp-layout.json`, published by `pad2-kali-build`, for `pad2-kali-native-esp`).
 - **`pad2-kali-blobs-prepare`: `pad2-backup.tar` or `OTA.zip` not found** — upload `pad2-backup.tar` (an archive of the `pad2-backup` directory, created with `tar -C <parent> -cf pad2-backup.tar pad2-backup`) or its `pad2-backup.tar.part-*` parts, and `OTA.zip.part-*` (or set `ota_url`) to the release. Split large files with `split -b 1900M -d -a 2 <file> <file>.part-`.
@@ -322,5 +321,5 @@ These are known hardware/upstream limitations, not installation errors:
 
 - `conasg/pad2-os` — UEFI Shelf, pad2 scripts (`gpt-linux.py`, build‑*), blobs.
 - `conasg/pad2-linux` — 7.3 kernel for caihong.
-- [Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build) — public build kit (workflows, scripts, patches, kernel config and dongle firmware); per-unit data is not included.
-- [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — this guide (Russian version: [README.md](README.md)).
+- [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — this repository: guide and build files (workflows, scripts, patches, kernel config and dongle firmware); per-unit data is not included.
+- Russian quick-start: [../README.md](../README.md); full Russian guide: [FULL.ru.md](FULL.ru.md).
