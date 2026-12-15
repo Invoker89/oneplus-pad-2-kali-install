@@ -10,7 +10,7 @@
 - Kali Linux работает нативно (без proot/termux) на отдельном разделе `linux` (ext4, метка `caihong-root`), со своим ядром `7.3.0-caihong` (форк `pad2-linux`) и initramfs на отдельном разделе `esp` (FAT32, 512 МиБ).
 - Android остаётся на своих разделах (`boot_b`, `userdata` и т.д.) без изменений.
 - При загрузке показывается меню UEFI Shelf (`boot_a`): **Kali** (по умолчанию) или **Android**. Меню ждёт 15 секунд.
-- В Kali работают: дисплей и тач, встроенный Wi‑Fi 7 (ath12k, 5 ГГц), Bluetooth, звук, датчики, зарядка через USB‑C (PD), USB‑донглы Wi‑Fi (Realtek 8192EU/8812AU/8821AU) через встроенные драйверы ядра.
+- В Kali работают: дисплей и тач, встроенный Wi‑Fi 7 (ath12k, 5 ГГц), Bluetooth, звук, датчики, зарядка через USB‑C (PD), USB‑донглы Wi‑Fi (Realtek 8192EU/8812AU/8821AU; у 8821AU работает и Bluetooth‑часть) через встроенные драйверы ядра.
 - Спящий режим отключён; зарядка возможна через USB‑C хаб с PD.
 
 ## Требования
@@ -57,7 +57,7 @@ gpt-linux.py make --gib 180 --esp-mib 512
 
 1. ядро `7.3.0-caihong` (конфиг USB‑донглов — `config/usb-dongles.fragment`, кэш ядра по ключу);
 2. модуль панели `panel_novatek_nt36532.ko` с патчем `scripts/patch-nt36532.py` (power‑cycle унаследованной панели — иначе артефакты/полосы на экране);
-3. патч `scripts/patch-kernel-logs.py` (тихие логи загрузки) и прошивки в initramfs (`config/firmware/…`: rtl8192eu, rtw88/8812a, 8821a);
+3. патч `scripts/patch-kernel-logs.py` (тихие логи загрузки) и прошивки в initramfs (`config/firmware/…`: rtl8192eu, rtw88/8812a, 8821a, rtl_bt/8821a);
 4. initramfs + `EFI/PAD2/LINUX` (`Image.efi`, `pad2.dtb` с правкой ramoops и Bluetooth‑адресом, `initrd.gz`, `cmdline.utf16`, манифест `LINUX.BIN`) и `esp-native-dbg.img.xz`.
 
 Rootfs Kali (`rootfs.img`, ext4 `caihong-root`) собирается отдельным workflow (`pad2-kali-build`) из `kali-rolling` arm64 (mmdebstrap) с сервисами/модулями pad2-os. UEFI Shelf — `pad2-uefi-shelf-avb.img` из pad2-os.
@@ -105,6 +105,82 @@ fsck.fat -n /dev/disk/by-partlabel/esp
 
 Так обновляются ядро/initramfs/прошивки в ESP — без переустановки rootfs. Перед `dd` сверяйте sha256 образа; прошивка должна быть сделана при размонтированном ESP.
 
+## Wi‑Fi: 5 ГГц и USB‑донглы
+
+Имена интерфейсов закреплены udev‑правилами (`/etc/udev/rules.d/70-rtl8xxxu-name.rules`, `70-rtw88-name.rules`):
+
+| Интерфейс | Устройство / драйвер | Диапазоны |
+| --- | --- | --- |
+| `wlan0` | встроенный Qualcomm `ath12k` | 2.4 + 5 ГГц (Wi‑Fi 7) |
+| `wlanac` | Tenda U12 `2604:0012`, `rtw88_8812au` | 2.4 + 5 ГГц, USB2‑режим |
+| `wlanac2` | комбо `0bda:0823`, `rtw88_8821au` | 2.4 + 5 ГГц (+ Bluetooth) |
+| `wlanusb` | `0bda:818b`, `rtl8xxxu` | только 2.4 ГГц |
+
+Профили NetworkManager привязывайте к имени интерфейса (`connection.interface-name`) и задавайте приоритеты, чтобы донглы не перехватывали профиль встроенного Wi‑Fi. Для USB‑донглов удобно ставить `ipv4.never-default yes` и метрику 700+, чтобы default route оставался за встроенным адаптером. Конкретные имена профилей и параметры сети у каждого свои.
+
+Диагностика:
+
+```
+iw dev wlan0 link
+iw dev wlan0 get power_save        # должно быть off
+nmcli -t -f DEVICE,STATE,CONNECTION device | grep wlan
+ping -I wlan0 -c 100 -W 2 -i 0.2 <IP_шлюза>
+```
+
+Результаты замеров на нашем экземпляре (5 ГГц, обычный эфир):
+
+- `wlan0` (встроенный `ath12k`, VHT 2×2, 173/173 Мбит/с, −55…−60 дБм): 100 пингов — 0 % потерь, min/avg/max = 1.9 / 6.5 / 42 мс (после прогрева 30 пингов: avg 3.1, max 5.6 мс). На 2.4 ГГц в тех же условиях были потери до 3 % и avg 23–100 мс — встроенный Wi‑Fi лучше держать на 5 ГГц.
+- `wlanac2` (комбо 8821AU, VHT 1×1, −68 дБм): 100 пингов — 0 % потерь, min/avg/max = 1.0 / 2.9 / 59 мс (1 пакет ≥ 50 мс).
+- `wlanac` (Tenda U12, 8812AU, VHT 2×2, −54 дБм): 10 пингов — 0 % потерь, avg ~36 мс, max 293 мс (замер сразу после подключения).
+
+Выводы:
+
+- основной Wi‑Fi — встроенный `wlan0` на 5 ГГц; USB‑донглы подключайте как запасной/дополнительный канал с `never-default` и высокой метрикой, чтобы default route оставался за встроенным;
+- небольшие единичные выбросы RTT (до ~50–300 мс) при 0 % потерь — нормальная особенность общего эфира; замеряйте после прогрева ассоциации;
+- Tenda U12 держите в USB2‑режиме (`/etc/modprobe.d/rtw88-usb-usb2.conf`: `options rtw88_usb switch_usb_mode=0`): на USB3‑шине планшета возможны EPROTO/сбросы;
+- RTL8192EU (`wlanusb`) — только 2.4 ГГц.
+
+## Отключение OTA‑обновлений OxygenOS (anti‑rollback)
+
+После установки Shelf в `boot_a` и изменённой разметки ставить OTA OxygenOS нельзя: обновление может перезаписать загрузчик/разметку или привести к необратимому откату. Автоматические обновления лучше отключить.
+
+Подключитесь к загруженному Android по ADB (USB или по Wi‑Fi: включить «Отладка по Wi‑Fi», затем `adb pair <IP>:<порт_сопряжения> <код>` и `adb connect <IP>:<порт_подключения>`; порты сопряжения и подключения разные). Сначала убедитесь, что это нужное устройство:
+
+```
+adb shell getprop ro.product.model    # должно быть OPD2403
+```
+
+Отключение (всё обратимо):
+
+```
+adb shell settings put global ota_disable_automatic_update 1
+adb shell pm suspend --user 0 com.oplus.romupdate
+adb shell am force-stop com.oplus.ota
+```
+
+Проверка:
+
+```
+adb shell settings get global ota_disable_automatic_update   # 1
+adb shell settings get global can_update_at_night             # 0
+adb shell dumpsys package com.oplus.romupdate | grep 'User 0:' # suspended=true
+```
+
+- `ota_disable_automatic_update=1` — системный флаг запрета автоматических OTA;
+- `pm suspend --user 0 com.oplus.romupdate` — приостанавливает фоновый сервис обновлений (`suspended=true`);
+- `am force-stop com.oplus.ota` — останавливает приложение «Обновление системы».
+
+**Ограничение OxygenOS 16:** пакет `com.oplus.ota` защищён производителем. Через ADB shell без root его нельзя ни отключить (`pm disable-user --user 0 com.oplus.ota` возвращает `new state: default`), ни приостановить (`pm suspend` → `false`, `isWhiteApp: true`), ни удалить для пользователя 0 (`pm uninstall --user 0 com.oplus.ota` → `DELETE_FAILED_INTERNAL_ERROR`), ни скрыть (`pm hide` → `SecurityException`, нужны права `MANAGE_USERS`). `com.oplus.cota` обычно уже отключён. Поэтому дополнительно не нажимайте «Загрузить и установить» в приложении «Обновление системы»/настройках OxygenOS и выключите там автообновление, если доступно.
+
+Вернуть как было (если когда‑нибудь понадобится):
+
+```
+adb shell settings put global ota_disable_automatic_update 0
+adb shell pm unsuspend --user 0 com.oplus.romupdate
+```
+
+Проверено на `OPD2403_16.0.5.1302(EX01)`; на другой версии OxygenOS имена пакетов могут отличаться — проверьте `adb shell pm list packages | grep -iE 'ota|rom'`.
+
 ## Наши доработки (что понадобилось именно для Pad 2)
 
 - **Панель** (`scripts/patch-nt36532.py`): панель, оставленная загрузчиком включённой, переинициализируется power‑cycle'ом в `prepare()` (иначе шум/полосы). Параметр `full_init_on_inherit=1`.
@@ -113,7 +189,7 @@ fsck.fat -n /dev/disk/by-partlabel/esp
 - **Wi‑Fi USB‑донглы**: в конфиг ядра добавлены `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` (`config/usb-dongles.fragment`), прошивки — в initramfs (`config/firmware/`). Итог:
   - `0bda:818b` (RTL8192EU) → `rtl8xxxu` → `wlanusb`;
   - `2604:0012` (Tenda U12, RTL8812AU) → `rtw88_8812au` → `wlanac`, с `options rtw88_usb switch_usb_mode=0` (`/etc/modprobe.d/rtw88-usb-usb2.conf`) — на USB3‑шине планшета свисток нестабилен, в USB2 работает;
-  - `0bda:0823` (RTL8821AU combo) → `rtw88_8821au` → `wlanac2`.
+  - `0bda:0823` (RTL8821AU combo) → `rtw88_8821au` → `wlanac2`; его Bluetooth‑часть (RTL8821A) → `btrtl`: в `config/firmware/rtl_bt/` кладутся `rtl8821a_fw.bin` и `rtl8821a_config.bin` (из `firmware-realtek`), после чего в `bluetoothctl list` рядом со встроенным QCA появляется второй контроллер Realtek.
   - Правила udev: `70-rtl8xxxu-name.rules`, `70-rtw88-name.rules`; NetworkManager‑профили привязаны к именам интерфейсов; `wlan0` всегда остаётся за встроенным ath12k.
   - Вендорские OOT‑драйверы (`88XXau`, `8192eu`) не используются: на этом планшете они вызывают тихий сброс (в `blacklist`).
 - **Клавиатура**: русская раскладка — `/etc/default/keyboard` (`XKBLAYOUT="us,ru"`, `XKBOPTIONS="grp:alt_shift_toggle"`) + канал xfconf `keyboard-layout` (`XkbLayout` `us,ru`, `XkbOptions` `grp:alt_shift_toggle`).
@@ -126,7 +202,7 @@ fsck.fat -n /dev/disk/by-partlabel/esp
 - Аппаратного RTC нет (время подтягивается по HTTP при загрузке).
 - Спящий режим отключён.
 - Зарядка одновременно с USB‑донглом — только через USB‑C хаб с PD‑входом; простой пассивный сплиттер «2 в 1» не подходит (порт переключает роль host/sink, USB‑шина перезагружается).
-- Не обновляйте OTA после установки (anti‑rollback).
+- Не обновляйте OTA после установки (anti‑rollback) — см. раздел «Отключение OTA‑обновлений OxygenOS».
 
 ## Откат
 
