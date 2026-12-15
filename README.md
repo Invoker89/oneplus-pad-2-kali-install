@@ -18,6 +18,7 @@
 - Android остаётся на своих разделах (`boot_b`, `userdata` и т.д.) без изменений.
 - При загрузке показывается меню UEFI Shelf (`boot_a`): **Kali** (по умолчанию) или **Android**. Меню ждёт 15 секунд.
 - В Kali работают: дисплей и тач, встроенный Wi‑Fi 7 (ath12k, 5 ГГц), Bluetooth, звук, датчики, зарядка через USB‑C (PD), USB‑донглы Wi‑Fi (Realtek 8192EU/8812AU/8821AU; у 8821AU работает и Bluetooth‑часть) через встроенные драйверы ядра.
+- Настройки Pad 2 уже запечены в `rootfs.img` при сборке (`scripts/kali-rootfs-hook.sh`): яркость 70 % при загрузке, стабильные имена USB‑донглов (`wlanac`/`wlanac2`/`wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88 (`switch_usb_mode=0`), выключенный Wi‑Fi powersave и раскладка `us,ru` с переключением Alt+Shift.
 - Спящий режим отключён; зарядка возможна через USB‑C хаб с PD.
 
 ## Требования
@@ -65,15 +66,15 @@ gpt-linux.py make --gib 180 --esp-mib 512
 Если коротко:
 
 1. Сделайте **приватную копию** репозитория сборки: на его странице нажмите **Use this template → Create a new repository**, выберите **Private**. Свои бэкапы и blob’ы в публичный репозиторий загружать нельзя.
-2. Подготовьте собственные per‑unit данные по `conasg/pad2-os/docs/INSTALL.md` (раздел 2): бэкап разделов и GPT, `blobs/`, архив `pad2-blobs.tar` + `pad2-blobs.tar.sha256`, свой **публичный** SSH‑ключ `ssh-public-key.pub`. В приватной копии создайте релиз с тегом `pad2-artifacts` и прикрепите к нему `pad2-blobs.tar`, `pad2-blobs.tar.sha256`, `sda-gpt-primary.img`, `sda-gpt-backup.img`, `ssh-public-key.pub`.
-3. Запустите workflow **`pad2-kali-build`** (значения по умолчанию: `kali-linux-default,kali-desktop-xfce`, `linux` 180 ГиБ, rootfs 16G, `publish_release=true`). Он соберёт rootfs (`rootfs.img.zst` в артефакте `pad2-kali-arm64-<run_id>`), UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT‑образы, UKI и `esp-layout.json` в релизе `pad2-artifacts`. Первый запуск занимает ~1–1,5 часа (ядро ~45–50 минут), повторные — быстрее.
-4. Запустите workflow **`pad2-kali-native-esp`**. Если укажете параметр `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) — он будет подставлен в DTB; иначе адрес берётся из `unit/bt_bdaddr` внутри вашего `pad2-blobs.tar` (или из локального `config/bt_bdaddr`). Workflow соберёт рабочую ESP для меню Shelf: `esp-native-dbg.img.xz` и `SHA256SUMS.native` в релизе `pad2-artifacts`.
+2. Подготовьте собственные per‑unit данные по `conasg/pad2-os/docs/INSTALL.md` (раздел 2): бэкап разделов и GPT (`pad2-backup/`) и полный OTA OxygenOS вашей версии. **Быстрый путь:** соберите `pad2-backup.tar` (`tar -C <родитель> -cf pad2-backup.tar pad2-backup`), при необходимости разбейте `pad2-backup.tar` и `OTA.zip` на части `split -b 1900M -d -a 2 … .part-`, создайте в приватной копии релиз с тегом `pad2-artifacts`, загрузите туда `pad2-backup.tar` (или части) и `OTA.zip.part-*` (или передайте прямую ссылку на OTA параметром `ota_url`) и запустите workflow **`pad2-kali-blobs-prepare`** — он сам соберёт `pad2-blobs.tar` + `.sha256` и извлечёт `sda-gpt-primary.img`/`sda-gpt-backup.img` в релиз. Останется добавить в релиз свой **публичный** SSH‑ключ `ssh-public-key.pub`. **Ручной путь:** `extract-blobs.sh` + `tools/prepare-inputs.sh --upload …` из репозитория сборки.
+3. Запустите workflow **`pad2-kali-build`** (значения по умолчанию: `kali-linux-default,kali-desktop-xfce`, `linux` 180 ГиБ, rootfs 16G, `publish_release=true`). Он проверит входы (наличие файлов, sha256, формат SSH‑ключа) и соберёт rootfs (`rootfs.img.zst` в артефакте `pad2-kali-arm64-<run_id>`), UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT‑образы, UKI и `esp-layout.json` в релизе `pad2-artifacts`. Первый запуск занимает ~1–1,5 часа (ядро ~45–50 минут), повторные — быстрее.
+4. Запустите workflow **`pad2-kali-native-esp`**. Если укажете параметр `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) — он будет подставлен в DTB; иначе адрес берётся из `unit/bt_bdaddr` внутри вашего `pad2-blobs.tar` (или из локального `config/bt_bdaddr`). Адрес проверяется в начале workflow, до сборки ядра. Workflow соберёт рабочую ESP для меню Shelf: `esp-native-dbg.img.xz` и `SHA256SUMS.native` в релизе `pad2-artifacts`.
 5. Скачайте итоговые файлы, сверяя sha256 по `SHA256SUMS` / `SHA256SUMS.native`:
    - `rootfs.img` — распакуйте `rootfs.img.zst` из артефакта `pad2-kali-build` (`zstd -d rootfs.img.zst -o rootfs.img`);
    - `esp-native-dbg.img` — распакуйте `esp-native-dbg.img.xz` из релиза (`xz -d esp-native-dbg.img.xz`);
    - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — из релиза `pad2-artifacts`.
 
-Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v6`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`) и решение частых проблем описаны в README репозитория сборки.
+Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v6`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os и нашими настройками из `scripts/kali-rootfs-hook.sh`, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), помощник `tools/prepare-inputs.sh` и решение частых проблем описаны в README репозитория сборки.
 
 ## Установка
 
@@ -195,6 +196,8 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 Проверено на `OPD2403_16.0.5.1302(EX01)`; на другой версии OxygenOS имена пакетов могут отличаться — проверьте `adb shell pm list packages | grep -iE 'ota|rom'`.
 
 ## Наши доработки (что понадобилось именно для Pad 2)
+
+Настройки из этого раздела (яркость, udev‑имена донглов, `switch_usb_mode=0`, Wi‑Fi powersave off, раскладка `us,ru`) уже применяются автоматически при сборке `rootfs.img` через `scripts/kali-rootfs-hook.sh` — вручную их повторять не нужно.
 
 - **Панель** (`scripts/patch-nt36532.py`): панель, оставленная загрузчиком включённой, переинициализируется power‑cycle'ом в `prepare()` (иначе шум/полосы). Параметр `full_init_on_inherit=1`.
 - **Яркость**: после перезагрузки `systemd-backlight` мог восстановить минимальный шаг (409/2047, «чёрный экран»). Решение: замаскировать `systemd-backlight@backlight:ktz8866-backlight.service` и выставлять 70 % (1432) при загрузке сервисом `brightness-init.service`.
