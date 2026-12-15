@@ -29,6 +29,18 @@
 - Аккаунт GitHub и приватная копия публичного репозитория сборки **[pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: сборка ядра/rootfs/ESP идёт в GitHub Actions (ARM64‑раннеры), локальная кросс‑сборка не требуется.
 - Запас времени (~1 час) и стабильное питание.
 
+## Чеклист первых шагов
+
+- [ ] Убедиться, что устройство — **OnePlus Pad 2 `OPD2403` (`caihong`)**, а не Pad 2 Pro `OPD2413`.
+- [ ] Сделать и проверить полный бэкап разделов/GPT и сохранить OTA OxygenOS ровно своей версии.
+- [ ] Разблокировать загрузчик (если ещё не) и получить root ADB для бэкапа по `conasg/pad2-os/docs/INSTALL.md`.
+- [ ] Сделать приватную копию `Invoker89/pad2-kali-build` (**Use this template → Create a new repository → Private**) и включить в ней Actions + Workflow permissions: Read and write.
+- [ ] Создать релиз `pad2-artifacts`, загрузить `pad2-backup.tar` (или части `.part-*`) и OTA (частями `OTA.zip.part-*` или через `ota_url`), запустить `pad2-kali-blobs-prepare`, добавить свой `ssh-public-key.pub`.
+- [ ] Запустить `pad2-kali-all`, скачать `rootfs.img`, `esp-native-dbg.img`, `pad2-uefi-shelf-avb.img` и GPT‑образы, сверить sha256.
+- [ ] Записать GPT по разделу «Разметка разделов», прошить `rootfs.img` и `esp-native-dbg.img`, выполнить `fastboot -w`, один раз загрузить Android.
+- [ ] Прошить `pad2-uefi-shelf-avb.img` в `boot_a` после проверки через `fastboot boot`, загрузить Kali и выполнить `sudo resize2fs /dev/disk/by-partlabel/linux`.
+- [ ] Отключить OTA OxygenOS по разделу «Отключение OTA‑обновлений OxygenOS».
+
 ## Безопасность и бэкапы (сделать до любых записей)
 
 Сохраните и проверьте sha256:
@@ -37,6 +49,25 @@
 - per‑unit данные, без которых не заведутся некоторые узлы: `pad2-blobs.tar` (firmware, sensors, калибровки, «стоковый» boot, `bt_bdaddr`, `wlan_mac` и т.п.), собранный из вашего устройства (чужие блобы не подойдут).
 - **Не публикуйте** и не коммитьте эти артефакты: это персональные/калибровочные данные вашего экземпляра.
 - Загрузочные разделы (`xbl*`, `tz`, `abl`, `hyp`, `aop`, `uefi`, `devinfo`, `persist`, `modem*`) не изменяются и не прошиваются.
+
+## Сборка образов в GitHub Actions
+
+Все файлы сборки лежат в публичном репозитории **[Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: workflow GitHub Actions, скрипты, патчи, `config/usb-dongles.fragment` и прошивки для встроенных драйверов USB‑донглов (`config/firmware/`). Публичный репозиторий не содержит готовых образов и персональных данных; подробная пошаговая инструкция «как собрать» — в его README.
+
+Если коротко:
+
+> Для обычной сборки достаточно запустить один workflow — **`pad2-kali-all`**: он выполнит `pad2-kali-build` (шаг 3), а после его успеха автоматически `pad2-kali-native-esp` (шаг 4). Отдельные workflow оставлены для частичной пересборки.
+
+1. Сделайте **приватную копию** репозитория сборки: на его странице нажмите **Use this template → Create a new repository**, выберите **Private**. В настройках копии включите **Actions** и в *Settings → Actions → General → Workflow permissions* выберите **Read and write permissions** (workflow публикуют результаты в релиз `pad2-artifacts`). Свои бэкапы и blob’ы в публичный репозиторий загружать нельзя.
+2. Подготовьте собственные per‑unit данные по `conasg/pad2-os/docs/INSTALL.md` (раздел 2): бэкап разделов и GPT (`pad2-backup/`) и полный OTA OxygenOS вашей версии. **Быстрый путь:** соберите `pad2-backup.tar` (`tar -C <родитель> -cf pad2-backup.tar pad2-backup`), при необходимости разбейте `pad2-backup.tar` и `OTA.zip` на части `split -b 1900M -d -a 2 … .part-`, создайте в приватной копии релиз с тегом `pad2-artifacts`, загрузите туда `pad2-backup.tar` (или части) и `OTA.zip.part-*` (или передайте прямую ссылку на OTA параметром `ota_url`) и запустите workflow **`pad2-kali-blobs-prepare`** — он сам соберёт `pad2-blobs.tar` + `.sha256` и извлечёт `sda-gpt-primary.img`/`sda-gpt-backup.img` в релиз. Останется добавить в релиз свой **публичный** SSH‑ключ `ssh-public-key.pub`. **Ручной путь:** `extract-blobs.sh` + `tools/prepare-inputs.sh --upload …` из репозитория сборки.
+3. Запустите workflow **`pad2-kali-build`** (или просто **`pad2-kali-all`**, который сделает шаги 3–4 за один раз). Значения по умолчанию: `kali-linux-default,kali-desktop-xfce`, `linux` 180 ГиБ, rootfs 16G, `publish_release=true`. Он проверит входы (наличие файлов, sha256, формат SSH‑ключа) и соберёт rootfs (`rootfs.img.zst` в артефакте `pad2-kali-arm64-<run_id>`), UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT‑образы, UKI и `esp-layout.json` в релизе `pad2-artifacts`. Первый запуск занимает ~1–1,5 часа (ядро ~45–50 минут), повторные — быстрее.
+4. Запустите workflow **`pad2-kali-native-esp`** (этот шаг уже выполняется автоматически в `pad2-kali-all`). Если укажете параметр `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) — он будет подставлен в DTB; иначе адрес берётся из `unit/bt_bdaddr` внутри вашего `pad2-blobs.tar` (или из локального `config/bt_bdaddr`). Адрес проверяется в начале workflow, до сборки ядра. Workflow соберёт рабочую ESP для меню Shelf: `esp-native-dbg.img.xz` и `SHA256SUMS.native` в релизе `pad2-artifacts`.
+5. Скачайте итоговые файлы, сверяя sha256 по `SHA256SUMS` / `SHA256SUMS.native`:
+   - `rootfs.img` — распакуйте `rootfs.img.zst` из артефакта `pad2-kali-build` (`zstd -d rootfs.img.zst -o rootfs.img`);
+   - `esp-native-dbg.img` — распакуйте `esp-native-dbg.img.xz` из релиза (`xz -d esp-native-dbg.img.xz`);
+   - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — из релиза `pad2-artifacts`.
+
+Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v6`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os и нашими настройками из `scripts/kali-rootfs-hook.sh`, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), помощник `tools/prepare-inputs.sh` и решение частых проблем описаны в README репозитория сборки.
 
 ## Разметка разделов
 
@@ -58,23 +89,6 @@ gpt-linux.py make --gib 180 --esp-mib 512
 2. `dd` два диапазона (primary/backup) из `sda-gpt-primary-new.img` / `sda-gpt-backup-new.img` по командам, которые печатает `gpt-linux.py make`;
 3. `blockdev --rereadpt` (или `partx -u`), прочитать оба диапазона обратно — sha256 должны совпасть;
 4. `reboot -f bootloader`; при отказе ABL — жёсткая перезагрузка.
-
-## Сборка образов в GitHub Actions
-
-Все файлы сборки лежат в публичном репозитории **[Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build)**: workflow GitHub Actions, скрипты, патчи, `config/usb-dongles.fragment` и прошивки для встроенных драйверов USB‑донглов (`config/firmware/`). Публичный репозиторий не содержит готовых образов и персональных данных; подробная пошаговая инструкция «как собрать» — в его README.
-
-Если коротко:
-
-1. Сделайте **приватную копию** репозитория сборки: на его странице нажмите **Use this template → Create a new repository**, выберите **Private**. Свои бэкапы и blob’ы в публичный репозиторий загружать нельзя.
-2. Подготовьте собственные per‑unit данные по `conasg/pad2-os/docs/INSTALL.md` (раздел 2): бэкап разделов и GPT (`pad2-backup/`) и полный OTA OxygenOS вашей версии. **Быстрый путь:** соберите `pad2-backup.tar` (`tar -C <родитель> -cf pad2-backup.tar pad2-backup`), при необходимости разбейте `pad2-backup.tar` и `OTA.zip` на части `split -b 1900M -d -a 2 … .part-`, создайте в приватной копии релиз с тегом `pad2-artifacts`, загрузите туда `pad2-backup.tar` (или части) и `OTA.zip.part-*` (или передайте прямую ссылку на OTA параметром `ota_url`) и запустите workflow **`pad2-kali-blobs-prepare`** — он сам соберёт `pad2-blobs.tar` + `.sha256` и извлечёт `sda-gpt-primary.img`/`sda-gpt-backup.img` в релиз. Останется добавить в релиз свой **публичный** SSH‑ключ `ssh-public-key.pub`. **Ручной путь:** `extract-blobs.sh` + `tools/prepare-inputs.sh --upload …` из репозитория сборки.
-3. Запустите workflow **`pad2-kali-build`** (значения по умолчанию: `kali-linux-default,kali-desktop-xfce`, `linux` 180 ГиБ, rootfs 16G, `publish_release=true`). Он проверит входы (наличие файлов, sha256, формат SSH‑ключа) и соберёт rootfs (`rootfs.img.zst` в артефакте `pad2-kali-arm64-<run_id>`), UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT‑образы, UKI и `esp-layout.json` в релизе `pad2-artifacts`. Первый запуск занимает ~1–1,5 часа (ядро ~45–50 минут), повторные — быстрее.
-4. Запустите workflow **`pad2-kali-native-esp`**. Если укажете параметр `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) — он будет подставлен в DTB; иначе адрес берётся из `unit/bt_bdaddr` внутри вашего `pad2-blobs.tar` (или из локального `config/bt_bdaddr`). Адрес проверяется в начале workflow, до сборки ядра. Workflow соберёт рабочую ESP для меню Shelf: `esp-native-dbg.img.xz` и `SHA256SUMS.native` в релизе `pad2-artifacts`.
-5. Скачайте итоговые файлы, сверяя sha256 по `SHA256SUMS` / `SHA256SUMS.native`:
-   - `rootfs.img` — распакуйте `rootfs.img.zst` из артефакта `pad2-kali-build` (`zstd -d rootfs.img.zst -o rootfs.img`);
-   - `esp-native-dbg.img` — распакуйте `esp-native-dbg.img.xz` из релиза (`xz -d esp-native-dbg.img.xz`);
-   - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — из релиза `pad2-artifacts`.
-
-Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v6`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os и нашими настройками из `scripts/kali-rootfs-hook.sh`, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), помощник `tools/prepare-inputs.sh` и решение частых проблем описаны в README репозитория сборки.
 
 ## Установка
 
@@ -210,6 +224,23 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
   - Вендорские OOT‑драйверы (`88XXau`, `8192eu`) не используются: на этом планшете они вызывают тихий сброс (в `blacklist`).
 - **Клавиатура**: русская раскладка — `/etc/default/keyboard` (`XKBLAYOUT="us,ru"`, `XKBOPTIONS="grp:alt_shift_toggle"`) + канал xfconf `keyboard-layout` (`XkbLayout` `us,ru`, `XkbOptions` `grp:alt_shift_toggle`).
 - **Инициализация**: initramfs монтирует tmpfs поверх `/usr/lib/modules` и `/usr/lib/firmware` (объединяя initramfs и rootfs), поднимает USB‑gadget сеть `172.16.42.1` для отладки, затем `switch_root` в rootfs с ext4‑меткой `caihong-root`.
+
+## Если что-то пошло не так
+
+Типовые ошибки workflow сборки (подробнее — в README репозитория `pad2-kali-build`):
+
+- **`release not found` / `не удалось скачать ... из релиза pad2-artifacts`** — в приватной копии нет релиза с тегом `pad2-artifacts` или в нём не хватает файлов. Создайте релиз: *Releases → Draft a new release → tag `pad2-artifacts` → Publish release*; для `pad2-kali-build`/`pad2-kali-native-esp` в релизе должны быть `pad2-blobs.tar`, `pad2-blobs.tar.sha256`, `sda-gpt-primary.img`, `sda-gpt-backup.img`, `ssh-public-key.pub` (а для `pad2-kali-native-esp` ещё `esp-layout.json`, который публикует `pad2-kali-build`).
+- **`pad2-kali-blobs-prepare`: не найден `pad2-backup.tar` или `OTA.zip`** — загрузите `pad2-backup.tar` (архив папки `pad2-backup`, созданный `tar -C <родитель> -cf pad2-backup.tar pad2-backup`) или его части `pad2-backup.tar.part-*`, а также `OTA.zip.part-*` (или укажите `ota_url`) в релиз. Большие файлы режутся `split -b 1900M -d -a 2 <файл> <файл>.part-`.
+- **`в pad2-backup.tar нет partitions/persist.img`** — архив собран не из папки `pad2-backup` или бэкап неполный; пересоздайте `pad2-backup` через `backup_partitions.sh`/`collect_inventory.sh`.
+- **`sha256sum -c` не проходит (`SHA256SUMS` бэкапа или `pad2-blobs.tar`)** — файл повреждён/пересобран без обновления `.sha256`: для бэкапа повторите бэкап, для blob’ов перезапустите `pad2-kali-blobs-prepare` или `tools/prepare-inputs.sh --upload`.
+- **`ssh-public-key.pub не похож на публичный SSH-ключ`** — в релиз загружен приватный ключ или не `.pub`; проверьте `ssh-keygen -l -f ssh-public-key.pub` и загрузите `~/.ssh/pad2_kali_ed25519.pub` под именем `ssh-public-key.pub`.
+- **`Bluetooth-адрес не задан или неверного формата`** — укажите `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`) при запуске `pad2-kali-native-esp`/`pad2-kali-all` или добавьте `unit/bt_bdaddr` в `pad2-blobs.tar`. Адрес проверяется в начале workflow, до сборки ядра.
+- **`esp-layout.json повреждён или не является JSON` / файла нет** — сначала успешно выполните `pad2-kali-build` (или `pad2-kali-all`): он публикует `esp-layout.json` в релиз; после `pad2-kali-layout` обязательно перезапустите `pad2-kali-native-esp`.
+- **Workflow падает на создании релиза/загрузке (`403`/`Resource not accessible`) или не запускается** — включите Actions и в *Settings → Actions → General → Workflow permissions* выберите **Read and write permissions**; для приватной копии также проверьте лимиты Actions.
+- **Первый запуск `pad2-kali-build`/`pad2-kali-all` идёт ~1–1,5 часа** — это нормально: собирается ядро (~45–50 минут) и rootfs; повторные запуски используют кэш. `pad2-kali-native-esp` без кэша ядра тоже идёт ~45–50 минут, с кэшем — несколько минут.
+- **`gpt-linux.py check` не проходит** — загружены не оригинальные `sda-gpt-primary.img`/`sda-gpt-backup.img` или они повреждены; используйте дампы из своего проверенного бэкапа.
+- **Планшет не виден в `adb`/`fastboot`** — проверьте кабель/порт USB‑2.0 (USB 3 в fastboot может ронять ABL), драйверы и разрешение отладки; в fastboot используйте `fastboot devices`, в Android — `adb devices`.
+- **Публичный репозиторий и приватность** — не делайте свою копию публичной после загрузки per‑unit файлов и не прикладывайте `pad2-blobs.tar`, GPT‑дампы, OTA и свои образы ни к issue, ни к релизам публичных репозиториев.
 
 ## Ограничения
 
