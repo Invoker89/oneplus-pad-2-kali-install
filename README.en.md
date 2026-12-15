@@ -1,0 +1,160 @@
+# Kali Linux on the OnePlus Pad 2 — a simple guide
+
+[![CI](https://github.com/Invoker89/oneplus-pad-2-kali-install/actions/workflows/pad2-kali-ci.yml/badge.svg)](https://github.com/Invoker89/oneplus-pad-2-kali-install/actions/workflows/pad2-kali-ci.yml)
+[![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
+
+> **Authorship:** all porting and adaptation of Kali Linux for the OnePlus Pad 2 (research, kernel and driver patches, CI build, debugging and documentation) were performed by an AI agent. The repository owner provided the device for testing and does not claim authorship of the port.
+
+**Languages:** [Русский](README.md) · [हिन्दी](README.hi.md)
+
+This repository contains **everything in one place**: the guide, GitHub Actions build files, scripts, patches, kernel config and firmware for USB dongles. You do not need to look for anything in other repositories.
+
+> ⚠️ **Only for the OnePlus Pad 2 `OPD2403` (`caihong`, Snapdragon 8 Gen 3 / SM8650).** Not suitable for the Pad 2 Pro `OPD2413` (`erhai`) or other devices!
+> Everything you do is at your own risk. Never flash OTA images or boot-chain partitions (`xbl*`, `tz`, `abl`, `hyp`, `aop`, `uefi`, `devinfo`, `persist`, `modem*`), never use EDL. After installation do not install OxygenOS OTA updates (anti-rollback).
+
+## What is in this repository
+
+| Folder / file | What it contains |
+| --- | --- |
+| `.github/workflows/` | GitHub Actions build. The main workflow is **`pad2-kali-all`** (builds everything with one click) |
+| `scripts/` | Scripts and patches: rootfs tweaks, panel patch, quiet boot logs, module builds, etc. |
+| `config/` | `usb-dongles.fragment`, dongle firmware in `config/firmware/`, splash image |
+| `tools/` | `prepare-inputs.sh` — helper for the manual input-preparation path |
+| `tests/` | Automatic tests (run in CI) |
+| `docs/` | Detailed guide (`FULL.ru.md`, `FULL.en.md`) and build details (`BUILD.ru.md`) |
+| `LICENSE` | GPL-2.0-only license |
+
+## What you get
+
+- Native Kali Linux on a dedicated `linux` partition; Android (OxygenOS) stays on its own partitions.
+- On power-on the **Shelf** menu appears: **Kali** (default) or **Android**, waiting 15 seconds.
+- Working: display and touch, Wi-Fi 7 (5 GHz), Bluetooth, audio, sensors, USB-C PD charging, USB Wi-Fi dongles (Realtek 8192EU / 8812AU / 8821AU; the 8821AU combo also has working Bluetooth).
+- Pad 2 settings are baked into `rootfs.img`: 70 % brightness at boot, stable dongle names (`wlanac`, `wlanac2`, `wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode, Wi-Fi powersave off, `us,ru` keyboard layout with Alt+Shift toggle.
+
+## What you need
+
+- OnePlus Pad 2 `OPD2403` (`caihong`) with an unlocked bootloader.
+- A computer with `adb`, `fastboot` and a **USB 2.0** cable/hub (USB 3 can crash ABL in fastboot).
+- A GitHub account (free).
+- Your own partition/GPT backup and the full OxygenOS OTA of your exact version (follow `conasg/pad2-os/docs/INSTALL.md`, section 2; root ADB on Android is required).
+
+## Step 1. Back up and keep the OTA
+
+While the tablet is in Android, make a full read-only backup following `conasg/pad2-os/docs/INSTALL.md` (section 2: `backup_partitions.sh`, `collect_inventory.sh`). You will get a `pad2-backup/` folder (with `partitions/`, `gpt/`, `inventory/`). Keep it and the full OxygenOS OTA of your version on your computer.
+
+Pack the folder into an archive:
+
+```bash
+tar -C /path/to -cf pad2-backup.tar pad2-backup
+```
+
+If the file is larger than ~2 GiB, split it into parts below 2 GiB:
+
+```bash
+split -b 1900M -d -a 2 pad2-backup.tar pad2-backup.tar.part-
+```
+
+## Step 2. Make your private copy
+
+1. On this repository page click **Use this template → Create a new repository**.
+2. Enter a name, for example `my-pad2-kali`.
+3. Make sure to choose **Private** → **Create repository**.
+4. In the copy's settings enable **Actions** (*Settings → Actions → General → Allow all actions and reusable workflows*) and choose **Workflow permissions: Read and write permissions**.
+
+All build files and scripts are already inside the copy — you do not need to download anything separately. **Never upload your backups to a public repository.**
+
+## Step 3. Prepare your files for the build
+
+1. In your private copy create a release: **Releases → Draft a new release**, tag `pad2-artifacts`, then **Publish release**.
+2. Upload `pad2-backup.tar` (or its `pad2-backup.tar.part-*` parts) to that release. You can avoid uploading the OTA by passing a direct link (see below), otherwise upload it as `OTA.zip.part-*` parts (`split -b 1900M -d -a 2 OTA.zip OTA.zip.part-`).
+3. Open **Actions → `pad2-kali-blobs-prepare` → Run workflow**:
+   - if the OTA is not uploaded to the release, paste the **direct link to OTA.zip** into `ota_url` (for example, get it with `oplus-ota resolve <link>`; a plain `downloadCheck` link is not suitable — it returns not a file);
+   - keep the other parameters at default and click **Run workflow**.
+   The workflow validates the backup, builds `pad2-blobs.tar` + `.sha256`, extracts `sda-gpt-primary.img` and `sda-gpt-backup.img`, and puts everything into the `pad2-artifacts` release.
+4. Create an SSH key and upload **only the public part** to the release as `ssh-public-key.pub`:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
+# upload ~/.ssh/pad2_kali_ed25519.pub as ssh-public-key.pub
+```
+
+> Manual path (if you prefer not to use the workflow): `extract-blobs.sh` from `conasg/pad2-os`, then
+> `tools/prepare-inputs.sh --upload <pad2-backup> <blobs> ~/.ssh/pad2_kali_ed25519.pub <your-name>/my-pad2-kali`.
+> Details are in [docs/BUILD.ru.md](docs/BUILD.ru.md).
+
+## Step 4. Build the images with one click
+
+1. **Actions → `pad2-kali-all` → Run workflow** → branch `main` → **Run workflow**.
+2. Keep the default parameters. If the workflow asks for the Bluetooth address (`bt_bdaddr`), enter it as `AA:BB:CC:DD:EE:FF` (you can also add `unit/bt_bdaddr` to your blobs).
+3. The first run takes ~1–1.5 hours (the kernel alone takes ~45–50 minutes); later runs are faster. You can close the tab and come back later.
+4. When the green check appears, download the files and verify sha256 against `SHA256SUMS` / `SHA256SUMS.native`:
+   - **`rootfs.img`** — from artifact `pad2-kali-arm64-<run>` (decompress `rootfs.img.zst`: `zstd -d rootfs.img.zst -o rootfs.img`);
+   - **`esp-native-dbg.img`** — from the `pad2-artifacts` release (decompress `esp-native-dbg.img.xz`: `xz -d esp-native-dbg.img.xz`);
+   - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — from the `pad2-artifacts` release.
+
+## Step 5. Flash the tablet (short version)
+
+1. Write the new GPT from the UEFI Shelf shell (`telnet 172.16.42.1`) — the exact commands are printed by `gpt-linux.py make` (see [docs/FULL.en.md](docs/FULL.en.md), section "Partition layout").
+2. Reboot into fastboot and flash Kali (USB 2.0 cable/hub!):
+
+```bash
+fastboot getvar current-slot          # should be a
+fastboot flash linux rootfs.img
+fastboot flash esp   esp-native-dbg.img
+fastboot -w
+```
+
+3. Boot Android once — make sure OxygenOS starts.
+4. Test and install the Shelf:
+
+```bash
+fastboot boot pad2-uefi-shelf-avb.img   # first a test: Kali/Android menu appears and Android boots
+fastboot flash boot_a pad2-uefi-shelf-avb.img
+```
+
+5. Reboot, choose **Kali** in the Shelf menu. Login `kali`, password `kali` (change it with `passwd`). Grow the partition:
+
+```bash
+sudo resize2fs /dev/disk/by-partlabel/linux
+```
+
+6. When you boot Android, disable OTA updates:
+
+```bash
+adb shell settings put global ota_disable_automatic_update 1
+adb shell pm suspend --user 0 com.oplus.romupdate
+adb shell am force-stop com.oplus.ota
+```
+
+Do not press "Download and install" in the OxygenOS system update app.
+
+## If something goes wrong
+
+- **`release not found` / failed to download from `pad2-artifacts`** — create the `pad2-artifacts` release and upload the files (step 3).
+- **`pad2-kali-blobs-prepare`: no `pad2-backup.tar` or OTA** — upload the archive/parts and the OTA (or pass a direct link in `ota_url`).
+- **`sha256sum` fails** — rebuild the archive/`pad2-blobs.tar` and upload it again.
+- **`ssh-public-key.pub does not look like a public key`** — it must be a `.pub` file (not a private key).
+- **`Bluetooth address is missing or has an invalid format`** — pass `bt_bdaddr` when running `pad2-kali-all`.
+- **`403` / Actions do not start** — enable Actions and *Workflow permissions: Read and write*.
+- **The tablet is not visible in adb/fastboot** — check the USB 2.0 cable/port, `adb devices` / `fastboot devices`.
+- **Need to roll everything back** — see the "Rollback" section in [docs/FULL.en.md](docs/FULL.en.md).
+
+## Backing up and resetting Kali
+
+- **Backing up `/home/kali`:** `tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali`, then copy the archive to your computer.
+- **Resetting Kali to a clean state:** flash a clean `rootfs.img` into the `linux` partition (`fastboot flash linux rootfs.img`) — Android and ESP are not touched; after boot run `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` is not needed for a Kali reset (it wipes Android data). Details are in [docs/FULL.en.md](docs/FULL.en.md).
+
+## Limitations
+
+- The camera is not configured (per-unit profiles from your OTA are required; `build_camera=false` by default).
+- USB-C DisplayPort alt-mode does not work.
+- There is no hardware RTC — time is synced over the network at boot.
+- Sleep is disabled; charging together with a USB dongle requires a USB-C hub with PD.
+- The `com.oplus.ota` package in OxygenOS 16 cannot be disabled without root; OTA updates are disabled as far as possible — do not start an update manually.
+
+## Detailed documents
+
+- [docs/FULL.ru.md](docs/FULL.ru.md) — full guide in Russian: layout, installation, ESP, 5 GHz Wi-Fi and dongles, OTA, limitations, rollback, troubleshooting.
+- [docs/FULL.en.md](docs/FULL.en.md) — full guide in English.
+- [docs/BUILD.ru.md](docs/BUILD.ru.md) — how the build works: workflows, input files, reproducibility (Russian).
+- [LICENSE](LICENSE) — GPL-2.0-only. Based on `conasg/pad2-os` and `conasg/pad2-linux`.
