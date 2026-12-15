@@ -1,0 +1,84 @@
+# One-click pipeline from your per-unit inputs to the final images:
+#   pad2-kali-blobs-prepare -> pad2-kali-build -> pad2-kali-native-esp
+#
+# Before running, put these assets into the PRIVATE pad2-artifacts release of
+# your private copy:
+#   pad2-backup.tar (or pad2-backup.tar.part-*), ssh-public-key.pub,
+#   and either OTA.zip.part-* or a direct OTA link in ota_url.
+# Nothing is written to a tablet.
+name: pad2-kali-from-scratch
+
+on:
+  workflow_dispatch:
+    inputs:
+      ota_url:
+        description: "Прямая ссылка на OTA.zip (получить: `oplus-ota resolve <ссылка>`; пусто — если OTA.zip.part-* уже в релизе)"
+        required: false
+        default: ""
+      ota_md5:
+        description: "Необязательный MD5 OTA.zip для проверки после скачивания"
+        required: false
+        default: ""
+      wlan_mac:
+        description: "Ваш WLAN MAC (xx:xx:xx:xx:xx:xx), необязательно"
+        required: false
+        default: ""
+      kali_packages:
+        description: "Пакеты Kali (по умолчанию kali-linux-default,kali-desktop-xfce)"
+        required: false
+        default: "kali-linux-default,kali-desktop-xfce"
+      kali_gib:
+        description: "Планируемый размер раздела linux в ГиБ (по умолчанию 180)"
+        required: false
+        default: "180"
+      kali_rootfs_size:
+        description: "Размер файла rootfs.img (по умолчанию 16G)"
+        required: false
+        default: "16G"
+      kali_mirror:
+        description: "Зеркало/снимок Kali (URL), по умолчанию https://kali.download/kali"
+        required: false
+        default: "https://kali.download/kali"
+      bt_bdaddr:
+        description: "Ваш Bluetooth BD_ADDR (AA:BB:CC:DD:EE:FF); можно пусто, если есть unit/bt_bdaddr в blobs"
+        required: false
+        default: ""
+      cleanup_inputs:
+        description: "Удалить из релиза входные pad2-backup.tar* и OTA.zip* после успешной сборки (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  blobs:
+    uses: ./.github/workflows/pad2-kali-blobs-prepare.yml
+    with:
+      skip_sensors: ${{ 'false' }}
+      wlan_mac: ${{ inputs.wlan_mac }}
+      ota_url: ${{ inputs.ota_url }}
+      ota_md5: ${{ inputs.ota_md5 }}
+      publish_release: ${{ 'true' }}
+      cleanup_inputs: ${{ inputs.cleanup_inputs }}
+    secrets: inherit
+
+  build:
+    needs: blobs
+    uses: ./.github/workflows/pad2-kali-build.yml
+    with:
+      kali_packages: ${{ inputs.kali_packages }}
+      kali_gib: ${{ inputs.kali_gib }}
+      kali_rootfs_size: ${{ inputs.kali_rootfs_size }}
+      kali_mirror: ${{ inputs.kali_mirror }}
+      build_camera: ${{ 'false' }}
+      publish_release: ${{ 'true' }}
+    secrets: inherit
+
+  native-esp:
+    needs: build
+    uses: ./.github/workflows/pad2-kali-native-esp.yml
+    with:
+      bt_bdaddr: ${{ inputs.bt_bdaddr }}
+    secrets: inherit

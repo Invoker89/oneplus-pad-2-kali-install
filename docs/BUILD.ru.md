@@ -23,26 +23,31 @@ conasg/pad2-os + conasg/pad2-linux (pinned)
         ▼
 Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──► ваша приватная копия
         │
-        ├─ pad2-kali-blobs-prepare: pad2-backup.tar + OTA → pad2-blobs.tar + GPT-дампы
+        ├─ pad2-kali-from-scratch (ОДИН запуск для новичка)
+        │      ├─ pad2-kali-blobs-prepare: pad2-backup.tar + OTA → pad2-blobs.tar + GPT-дампы
+        │      ├─ pad2-kali-build ───────► rootfs.img (наши настройки запечены), Shelf, GPT, UKI, esp-layout.json
+        │      └─ pad2-kali-native-esp ──► esp-native-dbg.img.xz (рабочая ESP для меню Shelf)
         │
-        └─ pad2-kali-all  (один запуск для новичка)
-             ├─ pad2-kali-build ───────► rootfs.img (наши настройки запечены), Shelf, GPT, UKI, esp-layout.json
-             └─ pad2-kali-native-esp ──► esp-native-dbg.img.xz (рабочая ESP для меню Shelf)
+        └─ pad2-kali-all (если blob’ы уже готовы: build + native-esp)
 ```
 
 ## Что лежит в репозитории
 
 | Путь | Что это |
 | --- | --- |
-| `.github/workflows/pad2-kali-all.yml` | **Единый запуск для новичка:** `pad2-kali-build`, а после него автоматически `pad2-kali-native-esp` |
-| `.github/workflows/pad2-kali-build.yml` | Сборка: ядро, UEFI Shelf, Kali rootfs (`rootfs.img`), GPT‑план, UKI ESP (также вызывается из `pad2-kali-all`) |
-| `.github/workflows/pad2-kali-native-esp.yml` | Главная ESP для меню Shelf: ядро с USB‑донглами, патч панели, initramfs, `esp-native-dbg.img.xz` (также вызывается из `pad2-kali-all`) |
-| `.github/workflows/pad2-kali-blobs-prepare.yml` | Автосборка `pad2-blobs.tar` и GPT‑дампов из ваших `pad2-backup.tar` и OTA (через upstream `extract-blobs.sh`) |
+| `.github/workflows/pad2-kali-from-scratch.yml` | **Один клик для новичка:** `blobs-prepare` → `build` → `native-esp` (принимает `ota_url`, `ota_md5`, `bt_bdaddr`) |
+| `.github/workflows/pad2-kali-all.yml` | Если `pad2-blobs.tar` уже готов: `pad2-kali-build` → `pad2-kali-native-esp` |
+| `.github/workflows/pad2-kali-build.yml` | Сборка: ядро, UEFI Shelf, Kali rootfs (`rootfs.img`), GPT‑план, UKI ESP (также вызывается из `pad2-kali-all`/`from-scratch`) |
+| `.github/workflows/pad2-kali-native-esp.yml` | Главная ESP для меню Shelf: ядро с USB‑донглами, патч панели, initramfs, `esp-native-dbg.img.xz` (также вызывается из `pad2-kali-all`/`from-scratch`) |
+| `.github/workflows/pad2-kali-blobs-prepare.yml` | Автосборка `pad2-blobs.tar` и GPT‑дампов из ваших `pad2-backup.tar` и OTA (через upstream `extract-blobs.sh`); есть `ota_md5`, `cleanup_inputs` |
 | `.github/workflows/pad2-kali-layout.yml` | Опционально: пересборка GPT + макета ESP под другой размер `linux` |
 | `.github/workflows/pad2-kali-publish-rootfs.yml` | Опционально: выкладка `rootfs.img.zst` частями в релиз (удобно скачивать) |
+| `.github/workflows/pad2-kali-ci.yml` | CI: actionlint, shellcheck/py_compile, тесты и защита от per‑unit файлов |
 | `scripts/kali-rootfs-hook.sh` | Создаёт пользователя `kali` и **запекает в rootfs** наши настройки Pad 2 (см. ниже) |
 | `scripts/` | Патчи (`patch-nt36532.py`, `patch-kernel-logs.py`, `patch-debug-init.py`), сборка модуля панели, `make-pad2-blobs.sh`, `provision-esp-native.sh`, `make-splash.py` и др. |
 | `tools/prepare-inputs.sh` | Локальный помощник для ручного пути: проверяет бэкап/blob’ы/SSH‑ключ, пакует `pad2-blobs.tar` и печатает (или с `--upload` выполняет) команды `gh release` |
+| `tools/download-release.sh`, `tools/download-release.ps1` | Скачивают файлы из релиза `pad2-artifacts` (и при `--run-id`/`-RunId` `rootfs.img`), сверяют sha256 и распаковывают `esp-native-dbg.img` |
+| `tools/post-install-check.sh` | Проверка планшета после установки (яркость, udev, USB2, powersave, раскладка, dmesg, Wi‑Fi/BT) |
 | `tests/` | Офлайн‑тесты (`test-kali-rootfs-hook.sh`, `test-prepare-inputs.sh`), запускаются в CI и не требуют планшета |
 | `config/usb-dongles.fragment` | Фрагмент конфига ядра: встроенные драйверы `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` и др. |
 | `config/firmware/` | Generic‑прошивки из Debian `firmware-realtek` для встроенных драйверов донглов (подробности — в `config/firmware/README.md`) |
@@ -180,7 +185,18 @@ ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
 
 Все workflow запускаются вручную: вкладка **Actions → выбрать workflow → Run workflow → ветка `main` → Run workflow**.
 
-**Рекомендуется для первого запуска — `pad2-kali-all`:** один запуск выполняет `pad2-kali-build`, а после его успеха автоматически запускает `pad2-kali-native-esp`. Параметры: `kali_packages`, `kali_gib`, `kali_rootfs_size`, `kali_mirror` (можно оставить значения по умолчанию) и `bt_bdaddr` (если его нет в `pad2-blobs.tar`). Когда workflow завершится, в релизе `pad2-artifacts` будут все итоговые файлы, а в артефактах — `rootfs.img.zst`. Отдельные workflow ниже нужны, если вы хотите пересобрать/запустить только часть (например, только ESP после изменения `bt_bdaddr` или после `pad2-kali-layout`).
+**Рекомендуется для первого запуска — `pad2-kali-from-scratch`:** достаточно загрузить в релиз `pad2-backup.tar` (или части), `ssh-public-key.pub` и указать OTA (файлом/частями или прямой ссылкой `ota_url`), затем один раз нажать **Run workflow**. Он выполнит `pad2-kali-blobs-prepare` → `pad2-kali-build` → `pad2-kali-native-esp`. Параметры: `ota_url`, `ota_md5` (необязательно), `bt_bdaddr`, `kali_packages`, `kali_gib`, `kali_rootfs_size`, `kali_mirror`, `cleanup_inputs` (удалить входные `pad2-backup.tar*`/`OTA.zip*` после успеха). Когда workflow завершится, в релизе `pad2-artifacts` будут все итоговые файлы, а в артефактах — `rootfs.img.zst`.
+
+Если `pad2-blobs.tar` уже готов, можно запустить **`pad2-kali-all`** (то же самое без `blobs-prepare`). Отдельные workflow ниже нужны, если вы хотите пересобрать/запустить только часть (например, только ESP после изменения `bt_bdaddr` или после `pad2-kali-layout`).
+
+Скачать готовые файлы и проверить sha256 можно одной командой:
+
+```bash
+bash tools/download-release.sh --repo <ваш-ник>/my-pad2-kali --run-id <run_id>
+# PowerShell: .\tools\download-release.ps1 -Repo <ваш-ник>/my-pad2-kali -RunId <run_id>
+```
+
+На планшете после установки запустите `bash tools/post-install-check.sh` (под `sudo`, чтобы прочитать dmesg).
 
 ### 4.1. `pad2-kali-build` — rootfs, Shelf, GPT и UKI (шаг 1 из `pad2-kali-all`)
 
@@ -249,7 +265,8 @@ xz -d out/esp-native-dbg.img.xz        # получится out/esp-native-dbg.i
 ## Частые проблемы
 
 - **`release not found` / workflow не может скачать `pad2-artifacts`** — в вашей приватной копии не создан релиз с тегом `pad2-artifacts` или в нём нет нужных входных файлов (см. шаг 3).
-- **`pad2-kali-blobs-prepare`: не найден `pad2-backup.tar` или `OTA.zip`** — загрузите архив `pad2-backup.tar` (или его части `.part-*`) и OTA (частями `OTA.zip.part-*` либо укажите `ota_url`) в релиз `pad2-artifacts`; части склеиваются автоматически.
+- **`pad2-kali-blobs-prepare`: не найден `pad2-backup.tar` или `OTA.zip`** — загрузите архив `pad2-backup.tar` (или его части `.part-*`) и OTA (частями `OTA.zip.part-*` либо укажите `ota_url` — именно прямую ссылку на zip, например из `oplus-ota resolve <ссылка>`; `downloadCheck`-ссылка отдаёт JSON, а не файл) в релиз `pad2-artifacts`; части склеиваются автоматически.
+- **`MD5 OTA не совпадает`** — проверьте `ota_md5` (ожидается MD5 файла OTA.zip) или перекачайте OTA.
 - **`Bluetooth-адрес не задан или неверного формата`** — укажите `bt_bdaddr` при запуске `pad2-kali-native-esp` или добавьте `unit/bt_bdaddr` в `pad2-blobs.tar`.
 - **`ERROR: sha256 pad2-blobs.tar не совпадает...`** — пересоберите `pad2-blobs.tar` (workflow `pad2-kali-blobs-prepare` или `tools/prepare-inputs.sh --upload`), чтобы `.sha256` соответствовал архиву.
 - **Workflow `pad2-kali-build` долго идёт на первом запуске** — это нормально: собирается ядро (~45–50 минут) и rootfs. Повторные запуски используют кэш.
@@ -260,7 +277,8 @@ xz -d out/esp-native-dbg.img.xz        # получится out/esp-native-dbg.i
 
 - Все workflow закреплены на одном проверенном коммите `conasg/pad2-os` — `a708a8d14ac324f2520cc2a8421ded1690f2dea0`; ядро берётся из pinned‑коммита в `pad2-os/kernel.lock`.
 - `pad2-kali-build` и `pad2-kali-all` принимают параметр `kali_mirror` (по умолчанию `https://kali.download/kali`): можно указать зеркало или снимок Kali. Официальный `snapshot.kali.org` на момент проверки не резолвится (нет A/AAAA‑записи), поэтому по умолчанию используется `kali.download`; если у вас есть доступный снимок Kali — подставьте его URL.
-- Ключ кэша ядра включает `kernel.lock`, `build-kernel.sh`, `config/usb-dongles.fragment` и `scripts/patch-kernel-logs.py`.
+- Ключ кэша ядра общий у `pad2-kali-build` и `pad2-kali-native-esp` (`caihong-kernel-v6-…`, включает `kernel.lock`, `build-kernel.sh`, `config/usb-dongles.fragment` и `scripts/patch-kernel-logs.py`) — ядро собирается один раз, а не дважды.
+- UEFI Shelf кэшируется отдельно (`caihong-uefi-shelf-…`, ~6–7 минут экономии на повторных запусках).
 - Для полной побайтовой воспроизводимости `rootfs.img` также нужен доступ к снимку пакетов `kali-rolling` и фиксированный digest базового образа `kalilinux/kali-rolling`.
 
 ## Проверки (CI)
@@ -270,7 +288,9 @@ Workflow **`pad2-kali-ci`** (`.github/workflows/pad2-kali-ci.yml`) запуск�
 - `actionlint` для всех workflow;
 - `bash -n` + `shellcheck -S error` для `scripts/*.sh`, `tools/*.sh`, `tests/*.sh`;
 - `python3 -m py_compile` для `scripts/*.py`;
-- офлайн‑тесты `tests/test-kali-rootfs-hook.sh` (проверяет все запекаемые файлы/симлинки) и `tests/test-prepare-inputs.sh`.
+- офлайн‑тесты `tests/test-kali-rootfs-hook.sh` (проверяет все запекаемые файлы/симлинки) и `tests/test-prepare-inputs.sh`;
+- guard против per‑unit файлов в публичном репозитории (`config/bt_bdaddr`, `*.img`, `*.tar*`, `*.zip`, `pad2-blobs*` и т.п.);
+- GitHub Actions закреплены по commit SHA (checkout / cache / upload-artifact).
 
 ## English summary
 
@@ -278,4 +298,4 @@ Public build kit for native Kali Linux (`kali-rolling`, arm64) on OnePlus Pad 2 
 
 ## Лицензия и благодарности
 
-Код в репозитории распространяется под **GPL‑2.0-only** (полный текст — в файле [`LICENSE`](LICENSE)), если в файле не указано иное. Проект основан на открытых наработках **[conasg/pad2-os](https://github.com/conasg/pad2-os)** и **[conasg/pad2-linux](https://github.com/conasg/pad2-linux)**; прошивки в `config/firmware/` — generic‑файлы из Debian‑пакета `firmware-realtek` (см. `config/firmware/README.md`). Проект не связан с OnePlus, OPPO или Qualcomm.
+Код в репозитории распространяется под **GPL‑2.0-only** (полный текст — в файле [`../LICENSE`](../LICENSE)), если в файле не указано иное. Проект основан на открытых наработках **[conasg/pad2-os](https://github.com/conasg/pad2-os)** и **[conasg/pad2-linux](https://github.com/conasg/pad2-linux)**; прошивки в `config/firmware/` — generic‑файлы из Debian‑пакета `firmware-realtek` (см. `config/firmware/README.md`). Проект не связан с OnePlus, OPPO или Qualcomm.

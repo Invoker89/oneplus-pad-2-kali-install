@@ -18,7 +18,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out this repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Guard against per-unit/private artifacts in the public repo
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS= read -r f; do
+            case "$f" in
+              config/bt_bdaddr|artifacts/*|pad2-blobs*|pad2-backup*|OTA*.zip|*.img|*.img.*|*.tar|*.tar.*|*.zip|*.7z|*.xz|*.zst)
+                echo "ERROR: private/per-unit artifact must not be committed: $f"
+                bad=1
+                ;;
+            esac
+          done < <(git ls-files)
+          if [ "$bad" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Public repository file guard: OK"
 
       - name: Lint GitHub Actions workflows
         run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:latest -shellcheck= -color
@@ -43,3 +60,6 @@ jobs:
 
       - name: Test tools/prepare-inputs.sh (no upload)
         run: bash tests/test-prepare-inputs.sh
+
+      - name: Test tools/download-release.sh (fake gh)
+        run: bash tests/test-download-release.sh

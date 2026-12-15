@@ -26,13 +26,47 @@ on:
         required: false
         default: ""
       ota_url:
-        description: "Прямая ссылка на OTA.zip (если OTA не загружен в релиз как OTA.zip / OTA.zip.part-*)"
+        description: "Прямая ссылка на OTA.zip (например, из `oplus-ota resolve <ссылка>`; downloadCheck-ссылка не подходит)"
+        required: false
+        default: ""
+      ota_md5:
+        description: "Необязательный MD5 OTA.zip для проверки после скачивания"
         required: false
         default: ""
       publish_release:
         description: "Опубликовать pad2-blobs.tar и GPT-дампы в приватный релиз pad2-artifacts"
         required: false
         default: "true"
+      cleanup_inputs:
+        description: "После успешной сборки удалить из релиза входные pad2-backup.tar* и OTA.zip* (true/false)"
+        required: false
+        default: "false"
+  workflow_call:
+    inputs:
+      skip_sensors:
+        type: string
+        required: false
+        default: "false"
+      wlan_mac:
+        type: string
+        required: false
+        default: ""
+      ota_url:
+        type: string
+        required: false
+        default: ""
+      ota_md5:
+        type: string
+        required: false
+        default: ""
+      publish_release:
+        type: string
+        required: false
+        default: "true"
+      cleanup_inputs:
+        type: string
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -42,16 +76,17 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       SKIP_SENSORS: ${{ inputs.skip_sensors }}
       WLAN_MAC: ${{ inputs.wlan_mac }}
       OTA_URL: ${{ inputs.ota_url }}
+      OTA_MD5: ${{ inputs.ota_md5 }}
     steps:
       - name: Check out this repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check out pad2-os from source (pinned)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: conasg/pad2-os
           ref: a708a8d14ac324f2520cc2a8421ded1690f2dea0
@@ -138,6 +173,15 @@ jobs:
           assert 'payload.bin' in z.namelist(), 'payload.bin not found in OTA.zip'
           print('OTA.zip: payload.bin found')
           PY
+          if [ -n "${OTA_MD5:-}" ]; then
+            got=$(md5sum artifacts/OTA.zip | awk '{print $1}')
+            want=$(printf '%s' "$OTA_MD5" | tr 'A-F' 'a-f' | tr -d ' \r\n')
+            if [ "$got" != "$want" ]; then
+              echo "ERROR: MD5 OTA не совпадает: получено $got, ожидалось $want"
+              exit 1
+            fi
+            echo "OTA MD5 OK: $got"
+          fi
           ls -lh artifacts/OTA.zip
 
       - name: Extract blobs using upstream extract-blobs.sh
@@ -182,7 +226,7 @@ jobs:
           ls -lh out
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pad2-blobs-${{ github.run_id }}
           retention-days: 14
@@ -218,3 +262,18 @@ jobs:
             out/sda-gpt-backup.img \
             upstream-revisions.txt \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Clean up input assets from private release (optional)
+        if: ${{ inputs.cleanup_inputs == 'true' }}
+        run: |
+          set -euo pipefail
+          gh release view pad2-artifacts --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' > /tmp/release-assets.txt
+          while IFS= read -r name; do
+            case "$name" in
+              pad2-backup.tar|pad2-backup.tar.part-*|OTA.zip|OTA.zip.part-*) ;;
+              *) continue ;;
+            esac
+            echo "Removing input asset $name"
+            gh release delete-asset pad2-artifacts "$name" --repo "$GITHUB_REPOSITORY" --yes
+          done < /tmp/release-assets.txt

@@ -66,31 +66,38 @@ All build files and scripts are already inside the copy — you do not need to d
 ## Step 3. Prepare your files for the build
 
 1. In your private copy create a release: **Releases → Draft a new release**, tag `pad2-artifacts`, then **Publish release**.
-2. Upload `pad2-backup.tar` (or its `pad2-backup.tar.part-*` parts) to that release. You can avoid uploading the OTA by passing a direct link (see below), otherwise upload it as `OTA.zip.part-*` parts (`split -b 1900M -d -a 2 OTA.zip OTA.zip.part-`).
-3. Open **Actions → `pad2-kali-blobs-prepare` → Run workflow**:
-   - if the OTA is not uploaded to the release, paste the **direct link to OTA.zip** into `ota_url` (for example, get it with `oplus-ota resolve <link>`; a plain `downloadCheck` link is not suitable — it returns not a file);
-   - keep the other parameters at default and click **Run workflow**.
-   The workflow validates the backup, builds `pad2-blobs.tar` + `.sha256`, extracts `sda-gpt-primary.img` and `sda-gpt-backup.img`, and puts everything into the `pad2-artifacts` release.
-4. Create an SSH key and upload **only the public part** to the release as `ssh-public-key.pub`:
+2. Upload to that release:
+   - `pad2-backup.tar` (or its `pad2-backup.tar.part-*` parts);
+   - your **public** SSH key as `ssh-public-key.pub`:
+     ```bash
+     ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
+     # upload ~/.ssh/pad2_kali_ed25519.pub as ssh-public-key.pub
+     ```
+   - the OTA: either as `OTA.zip.part-*` parts (`split -b 1900M -d -a 2 OTA.zip OTA.zip.part-`), or **do not upload the OTA** — pass a direct link in step 4 (get it with `oplus-ota resolve <link>`; a plain `downloadCheck` link is not suitable — it returns not a file).
 
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
-# upload ~/.ssh/pad2_kali_ed25519.pub as ssh-public-key.pub
-```
-
-> Manual path (if you prefer not to use the workflow): `extract-blobs.sh` from `conasg/pad2-os`, then
+> Manual path (optional): `extract-blobs.sh` from `conasg/pad2-os`, then
 > `tools/prepare-inputs.sh --upload <pad2-backup> <blobs> ~/.ssh/pad2_kali_ed25519.pub <your-name>/my-pad2-kali`.
 > Details are in [docs/BUILD.ru.md](docs/BUILD.ru.md).
 
-## Step 4. Build the images with one click
+## Step 4. Build everything with one click
 
-1. **Actions → `pad2-kali-all` → Run workflow** → branch `main` → **Run workflow**.
-2. Keep the default parameters. If the workflow asks for the Bluetooth address (`bt_bdaddr`), enter it as `AA:BB:CC:DD:EE:FF` (you can also add `unit/bt_bdaddr` to your blobs).
-3. The first run takes ~1–1.5 hours (the kernel alone takes ~45–50 minutes); later runs are faster. You can close the tab and come back later.
-4. When the green check appears, download the files and verify sha256 against `SHA256SUMS` / `SHA256SUMS.native`:
+1. **Actions → `pad2-kali-from-scratch` → Run workflow** → branch `main` → **Run workflow**.
+2. Parameters:
+   - `ota_url` — paste the direct link to `OTA.zip` if you did not upload the OTA to the release;
+   - `ota_md5` — optional MD5 check of OTA.zip after download;
+   - `bt_bdaddr` — optional if the address is not in your blobs (`AA:BB:CC:DD:EE:FF`);
+   - everything else can stay at default.
+3. This workflow runs the whole chain: `pad2-kali-blobs-prepare` (builds `pad2-blobs.tar` and extracts GPT dumps) → `pad2-kali-build` (rootfs, Shelf, GPT) → `pad2-kali-native-esp` (ESP). The first run takes ~1–1.5 hours, later runs are faster (the kernel cache is shared). You can close the tab and come back later.
+4. When the green check appears, download the files **with one command** (downloads and verifies sha256):
+   ```bash
+   bash tools/download-release.sh --repo <your-name>/my-pad2-kali --run-id <run id>
+   ```
+   Or manually (verify sha256 against `SHA256SUMS` / `SHA256SUMS.native`):
    - **`rootfs.img`** — from artifact `pad2-kali-arm64-<run>` (decompress `rootfs.img.zst`: `zstd -d rootfs.img.zst -o rootfs.img`);
    - **`esp-native-dbg.img`** — from the `pad2-artifacts` release (decompress `esp-native-dbg.img.xz`: `xz -d esp-native-dbg.img.xz`);
    - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — from the `pad2-artifacts` release.
+
+> Step-by-step alternative: first **Actions → `pad2-kali-blobs-prepare`**, then **Actions → `pad2-kali-all`**. A compact click map (in Russian) is in [docs/CLICK-MAP.md](docs/CLICK-MAP.md).
 
 ## Step 5. Flash the tablet (short version)
 
@@ -116,6 +123,12 @@ fastboot flash boot_a pad2-uefi-shelf-avb.img
 
 ```bash
 sudo resize2fs /dev/disk/by-partlabel/linux
+```
+
+Check that everything is configured correctly:
+
+```bash
+bash tools/post-install-check.sh
 ```
 
 6. When you boot Android, disable OTA updates:
@@ -154,6 +167,7 @@ Do not press "Download and install" in the OxygenOS system update app.
 
 ## Detailed documents
 
+- [docs/CLICK-MAP.md](docs/CLICK-MAP.md) — compact "what to click where" map (Russian).
 - [docs/FULL.ru.md](docs/FULL.ru.md) — full guide in Russian: layout, installation, ESP, 5 GHz Wi-Fi and dongles, OTA, limitations, rollback, troubleshooting.
 - [docs/FULL.en.md](docs/FULL.en.md) — full guide in English.
 - [docs/BUILD.ru.md](docs/BUILD.ru.md) — how the build works: workflows, input files, reproducibility (Russian).

@@ -66,31 +66,38 @@ split -b 1900M -d -a 2 pad2-backup.tar pad2-backup.tar.part-
 ## स्टेप 3. बिल्ड के लिए अपनी फ़ाइलें तैयार करें
 
 1. अपनी प्राइवेट कॉपी में रिलीज़ बनाएँ: **Releases → Draft a new release**, टैग `pad2-artifacts`, फिर **Publish release**।
-2. उस रिलीज़ में `pad2-backup.tar` (या उसके `pad2-backup.tar.part-*` हिस्से) अपलोड करें। OTA अपलोड करने की ज़रूरत नहीं अगर आप नीचे बताई गई डायरेक्ट लिंक देते हैं; वरना उसे `OTA.zip.part-*` हिस्सों में अपलोड करें (`split -b 1900M -d -a 2 OTA.zip OTA.zip.part-`)।
-3. **Actions → `pad2-kali-blobs-prepare` → Run workflow** खोलें:
-   - अगर OTA रिलीज़ में अपलोड नहीं है, तो `ota_url` में **OTA.zip का डायरेक्ट लिंक** डालें (जैसे `oplus-ota resolve <link>` से मिली लिंक; साधारण `downloadCheck` लिंक काम नहीं करता — वह फ़ाइल नहीं देता);
-   - बाकी सेटिंग्स डिफ़ॉल्ट रखें और **Run workflow** दबाएँ।
-   Workflow बैकअप जाँचता है, `pad2-blobs.tar` + `.sha256` बनाता है, `sda-gpt-primary.img` और `sda-gpt-backup.img` निकालता है और सब कुछ `pad2-artifacts` रिलीज़ में डाल देता है।
-4. SSH की बनाएँ और रिलीज़ में **सिर्फ़ पब्लिक हिस्सा** `ssh-public-key.pub` नाम से अपलोड करें:
+2. उस रिलीज़ में अपलोड करें:
+   - `pad2-backup.tar` (या उसके `pad2-backup.tar.part-*` हिस्से);
+   - अपनी **पब्लिक** SSH की `ssh-public-key.pub` नाम से:
+     ```bash
+     ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
+     # ~/.ssh/pad2_kali_ed25519.pub को ssh-public-key.pub के नाम से अपलोड करें
+     ```
+   - OTA: या तो `OTA.zip.part-*` हिस्सों में (`split -b 1900M -d -a 2 OTA.zip OTA.zip.part-`), या **OTA अपलोड न करें** — स्टेप 4 में सीधी लिंक दें (`oplus-ota resolve <link>` से मिलती है; साधारण `downloadCheck` लिंक काम नहीं करता — वह फ़ाइल नहीं देता)।
 
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/pad2_kali_ed25519
-# ~/.ssh/pad2_kali_ed25519.pub को ssh-public-key.pub के नाम से अपलोड करें
-```
-
-> मैन्युअल तरीका (अगर workflow नहीं चलाना चाहते): `conasg/pad2-os` का `extract-blobs.sh`, फिर
+> मैन्युअल तरीका (वैकल्पिक): `conasg/pad2-os` का `extract-blobs.sh`, फिर
 > `tools/prepare-inputs.sh --upload <pad2-backup> <blobs> ~/.ssh/pad2_kali_ed25519.pub <your-name>/my-pad2-kali`।
 > जानकारी [docs/BUILD.ru.md](docs/BUILD.ru.md) में है।
 
-## स्टेप 4. एक क्लिक में इमेज बनाएँ
+## स्टेप 4. सब कुछ एक क्लिक में बनाएँ
 
-1. **Actions → `pad2-kali-all` → Run workflow** → ब्रांच `main` → **Run workflow**।
-2. सेटिंग्स डिफ़ॉल्ट रहने दें। अगर workflow Bluetooth पता (`bt_bdaddr`) माँगे, तो `AA:BB:CC:DD:EE:FF` फ़ॉर्मैट में डालें (या अपने blobs में `unit/bt_bdaddr` जोड़ें)।
-3. पहली बार ~1–1.5 घंटे लगते हैं (सिर्फ़ कर्नेल ~45–50 मिनट); बाद के रन तेज़ होते हैं। टैब बंद करके बाद में लौट सकते हैं।
-4. हरा टिक दिखने पर फ़ाइलें डाउनलोड करें और `SHA256SUMS` / `SHA256SUMS.native` से sha256 जाँचें:
+1. **Actions → `pad2-kali-from-scratch` → Run workflow** → ब्रांच `main` → **Run workflow**।
+2. सेटिंग्स:
+   - `ota_url` — अगर OTA रिलीज़ में अपलोड नहीं है तो `OTA.zip` की सीधी लिंक डालें;
+   - `ota_md5` — वैकल्पिक (डाउनलोड के बाद OTA.zip की MD5 जाँच);
+   - `bt_bdaddr` — वैकल्पिक, अगर पता blobs में नहीं है (`AA:BB:CC:DD:EE:FF`);
+   - बाकी डिफ़ॉल्ट रहने दें।
+3. यह workflow पूरी चेन चलाता है: `pad2-kali-blobs-prepare` (blobs और GPT डंप बनाता है) → `pad2-kali-build` (rootfs, Shelf, GPT) → `pad2-kali-native-esp` (ESP)। पहली बार ~1–1.5 घंटे, बाद के रन तेज़ (कर्नेल कैश साझा है)। टैब बंद करके बाद में लौट सकते हैं।
+4. हरा टिक दिखने पर फ़ाइलें **एक कमांड से** डाउनलोड करें (डाउनलोड + sha256 जाँच):
+   ```bash
+   bash tools/download-release.sh --repo <your-name>/my-pad2-kali --run-id <run id>
+   ```
+   या मैन्युअली (`SHA256SUMS` / `SHA256SUMS.native` से sha256 जाँचें):
    - **`rootfs.img`** — `pad2-kali-arm64-<run>` आर्टिफ़ैक्ट से (`rootfs.img.zst` खोलें: `zstd -d rootfs.img.zst -o rootfs.img`);
    - **`esp-native-dbg.img`** — `pad2-artifacts` रिलीज़ से (`esp-native-dbg.img.xz` खोलें: `xz -d esp-native-dbg.img.xz`);
    - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — `pad2-artifacts` रिलीज़ से।
+
+> स्टेप-बाय-स्टेप विकल्प: पहले **Actions → `pad2-kali-blobs-prepare`**, फिर **Actions → `pad2-kali-all`**। छोटा "क्या कहाँ दबाएँ" नक्शा (रूसी में) [docs/CLICK-MAP.md](docs/CLICK-MAP.md) में है।
 
 ## स्टेप 5. टैबलेट फ़्लैश करें (संक्षेप में)
 
@@ -116,6 +123,12 @@ fastboot flash boot_a pad2-uefi-shelf-avb.img
 
 ```bash
 sudo resize2fs /dev/disk/by-partlabel/linux
+```
+
+जाँचें कि सब ठीक सेट है:
+
+```bash
+bash tools/post-install-check.sh
 ```
 
 6. जब Android बूट करें, तो OTA अपडेट बंद करें:
@@ -154,6 +167,7 @@ OxygenOS के सिस्टम अपडेट ऐप में "Download an
 
 ## विस्तृत दस्तावेज़
 
+- [docs/CLICK-MAP.md](docs/CLICK-MAP.md) — "क्या कहाँ दबाएँ" की छोटी नक्शा (रूसी)।
 - [docs/FULL.ru.md](docs/FULL.ru.md) — पूरी गाइड (रूसी): लेआउट, इंस्टॉलेशन, ESP, 5 GHz Wi-Fi और डोंगल, OTA, सीमाएँ, रोलबैक, आम गलतियाँ।
 - [docs/FULL.en.md](docs/FULL.en.md) — पूरी गाइड (अंग्रेज़ी)।
 - [docs/BUILD.ru.md](docs/BUILD.ru.md) — बिल्ड की जानकारी: workflows, इनपुट फ़ाइलें, रिप्रोड्यूसिबिलिटी (रूसी)।

@@ -34,10 +34,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out this scaffold
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check out pad2-os from source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: conasg/pad2-os
           # Pinned, not main: the kernel cache key hashes files from this tree,
@@ -160,7 +160,7 @@ jobs:
 
       - name: Restore the cached kernel build
         id: kernel-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: pad2-os/out/kernel
           key: caihong-kernel-v6-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'scripts/patch-kernel-logs.py') }}
