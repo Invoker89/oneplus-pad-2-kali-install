@@ -4,6 +4,8 @@
 
 Пошаговая инструкция по установке нативной Kali Linux (`kali-rolling`, arm64) на OnePlus Pad 2 (OPD2403, кодовое имя `caihong`, Snapdragon 8 Gen 3 / SM8650) с сохранением Android (OxygenOS) и выбором ОС при загрузке.
 
+**English version:** [README.en.md](README.en.md)
+
 > **Только для OPD2403 (`caihong`).** Не подходит для OnePlus Pad 2 Pro (`OPD2413`, `erhai`) и других устройств.
 > Все действия — на ваш риск. Никогда не прошивайте OTA/образы загрузочной цепочки (`xbl*`, `tz`, `abl`, `hyp`, `aop`, `uefi`, `devinfo`, `persist`, `modem*`) и не используйте EDL: возможен необратимый откат/окирпичивание.
 
@@ -133,6 +135,61 @@ fsck.fat -n /dev/disk/by-partlabel/esp
 
 Так обновляются ядро/initramfs/прошивки в ESP — без переустановки rootfs. Перед `dd` сверяйте sha256 образа; прошивка должна быть сделана при размонтированном ESP.
 
+## Бэкап `/home`, сброс Kali и возврат к чистому состоянию
+
+В Linux нет кнопки «сбросить до заводских настроек», как в Android или Windows. Чистое состояние Kali в нашей схеме — это исходный `rootfs.img`, залитый в раздел `linux`; ESP, GPT и Android при этом не трогаются. Перед сбросом сохраните свои файлы и настройки.
+
+### 1. Сохранить `/home/kali` и ESP
+
+```bash
+# на планшете в Kali: архив домашнего каталога
+tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali
+# скопируйте архив на компьютер (пока он ещё на планшете!)
+scp /tmp/kali-home-*.tar.gz <user>@<pc>:/backup/
+# или синхронизация каталога целиком:
+rsync -aH /home/kali/ <user>@<pc>:/backup/kali-home/
+
+# по желанию — резервная копия ESP (в DTB записан ваш Bluetooth-адрес)
+sudo dd if=/dev/disk/by-partlabel/esp of=/tmp/esp-backup.img bs=4M status=progress
+scp /tmp/esp-backup.img <user>@<pc>:/backup/
+```
+
+`/tmp` очищается при перезагрузке, поэтому копируйте архив на компьютер/флешку до прошивки.
+
+### 2. Перезалить чистый `rootfs.img`
+
+С компьютера, когда планшет в Kali (или в Android — принцип тот же):
+
+```bash
+adb reboot bootloader
+fastboot getvar current-slot          # ожидается a
+fastboot flash linux rootfs.img       # ТОЛЬКО раздел linux; Android и ESP не затрагиваются
+fastboot reboot
+```
+
+> **Не выполняйте `fastboot -w` для сброса Kali** — эта команда стирает `userdata` Android, а не раздел `linux`. Она нужна только если вы осознанно хотите очистить данные Android (на Kali это не влияет).
+> Не прошивайте OTA и разделы загрузочной цепочки; после сброса снова загрузите Android и проверьте, что OTA по-прежнему отключены.
+
+После первой загрузки Kali (учётные данные по умолчанию `kali` / `kali`, если вы не меняли их в сборке):
+
+```bash
+sudo resize2fs /dev/disk/by-partlabel/linux
+```
+
+Если `rootfs.img` собран из нашего шаблона `pad2-kali-build`, все настройки Pad 2 (яркость, udev-имена донглов, USB2-режим rtw88, выключенный Wi‑Fi powersave, раскладка `us,ru`) уже внутри; вручную их настраивать не нужно. Ваш SSH-публичный ключ из сборки также уже добавлен в `~/.ssh/authorized_keys`.
+
+### 3. Вернуть файлы из бэкапа
+
+```bash
+scp <user>@<pc>:/backup/kali-home-YYYY-MM-DD.tar.gz /tmp/
+sudo tar -C / -xzf /tmp/kali-home-YYYY-MM-DD.tar.gz
+sudo chown -R kali:kali /home/kali
+```
+
+### 4. Сброс только Android (при необходимости)
+
+Android сбрасывается своими средствами (например, `fastboot -w` или через recovery) — это очищает только `userdata` Android, раздел Kali `linux` и ESP остаются на месте. **OTA OxygenOS после этого всё равно не устанавливайте** (anti-rollback).
+
 ## Wi‑Fi: 5 ГГц и USB‑донглы
 
 Имена интерфейсов закреплены udev‑правилами (`/etc/udev/rules.d/70-rtl8xxxu-name.rules`, `70-rtw88-name.rules`):
@@ -244,12 +301,15 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 
 ## Ограничения
 
-- Камера не поддерживается полностью (нужны per‑unit ANR/IPE профили).
-- Видеовыход через USB‑C (DP alt‑mode) не работает (нужна доработка `msm` DP + UCSI + DTS).
-- Аппаратного RTC нет (время подтягивается по HTTP при загрузке).
-- Спящий режим отключён.
-- Зарядка одновременно с USB‑донглом — только через USB‑C хаб с PD‑входом; простой пассивный сплиттер «2 в 1» не подходит (порт переключает роль host/sink, USB‑шина перезагружается).
-- Не обновляйте OTA после установки (anti‑rollback) — см. раздел «Отключение OTA‑обновлений OxygenOS».
+Это известные ограничения железа/upstream, а не ошибки установки:
+
+- **Камера** — в текущей сборке не настроена: `pad2-kali-build` по умолчанию собирает rootfs с `build_camera=false`; upstream `pad2-os` для камеры требует per-unit camera/ANR/IPE-профили из OTA/устройства. Сборка с `build_camera=true` без подготовки этих данных не гарантируется.
+- **Видеовыход через USB‑C (DP alt‑mode)** — не работает; нужна отдельная доработка `msm` DP + UCSI + DTS. Зарядка, данные по USB и USB‑хаб при этом работают.
+- **Аппаратного RTC нет** — время подтягивается по сети (HTTP/NTP) при загрузке; до синхронизации время в системе может быть неверным.
+- **Спящий режим отключён** — планшет не уходит в глубокий сон; учитывайте расход батареи.
+- **Зарядка одновременно с USB‑донглом** — только через USB‑C хаб с PD‑входом; простой пассивный сплиттер «2 в 1» не подходит (порт переключает роль host/sink, USB‑шина перезагружается).
+- **Пакет `com.oplus.ota` в OxygenOS 16 защищён производителем** — без root его нельзя отключить, приостановить, удалить для пользователя 0 или скрыть через ADB shell (проверено: `pm disable-user` → `default`, `pm suspend` → `false`, `pm uninstall --user 0` → `DELETE_FAILED_INTERNAL_ERROR`, `pm hide` → `SecurityException`). Поэтому OTA отключены насколько это возможно без root: `ota_disable_automatic_update=1`, `com.oplus.romupdate` suspended, `com.oplus.ota` остановлен; не нажимайте «Загрузить и установить» вручную.
+- **Не обновляйте OTA после установки** (anti‑rollback) — см. раздел «Отключение OTA‑обновлений OxygenOS».
 
 ## Откат
 
@@ -263,4 +323,4 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 - `conasg/pad2-os` — UEFI Shelf, скрипты pad2 (`gpt-linux.py`, build‑*), blobs.
 - `conasg/pad2-linux` — ядро 7.3 для caihong.
 - [Invoker89/pad2-kali-build](https://github.com/Invoker89/pad2-kali-build) — публичный набор для сборки (workflow, скрипты, патчи, конфиг и прошивки для донглов); приватные per‑unit данные в него не входят.
-- [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — эта инструкция.
+- [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — эта инструкция (русская версия); английская версия — [README.en.md](README.en.md).
