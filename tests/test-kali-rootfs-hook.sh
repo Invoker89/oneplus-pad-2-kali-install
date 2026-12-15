@@ -39,7 +39,7 @@ expect() {
 
 R="$T/root"
 expect "brightness script executable" test -x "$R/usr/local/sbin/brightness-init.sh"
-expect "brightness script sets 70%" grep -Fq 'max * 7 / 10' "$R/usr/local/sbin/brightness-init.sh"
+expect "brightness script sets 40%" grep -Fq 'max * 4 / 10' "$R/usr/local/sbin/brightness-init.sh"
 expect "brightness-init.service exists" test -s "$R/etc/systemd/system/brightness-init.service"
 expect "brightness service enabled" test "$(readlink "$R/etc/systemd/system/multi-user.target.wants/brightness-init.service")" = "../brightness-init.service"
 expect "systemd-backlight masked" test "$(readlink "$R/etc/systemd/system/systemd-backlight@backlight:ktz8866-backlight.service")" = "/dev/null"
