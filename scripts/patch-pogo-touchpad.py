@@ -57,6 +57,7 @@ NEW = """\tn = p[len - 2];
 \tif (len == 5 * n + 2) {
 \t\tcontacts = p;
 \t} else if (len == 5 * n + 4) {
+\t\tdev_dbg(pk->dev, "tp raw len=%u: %*ph\\n", len, len, p);
 \t\tcontacts = p + 1;
 \t\tbig_endian = true;
 \t} else {
