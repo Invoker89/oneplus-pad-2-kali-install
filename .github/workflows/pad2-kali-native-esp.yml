@@ -52,7 +52,18 @@ jobs:
           test -n "$commit"
           git init -q pad2-linux
           git -C pad2-linux remote add origin https://github.com/conasg/pad2-linux.git
-          git -C pad2-linux fetch -q --depth 1 --no-tags origin "$commit"
+          # The shallow fetch is several hundred MB; GitHub occasionally returns
+          # a transient 504/HTTP2 error. Retry a few times before giving up.
+          fetched=0
+          for attempt in 1 2 3 4; do
+            if git -C pad2-linux fetch --depth 1 --no-tags origin "$commit"; then
+              fetched=1
+              break
+            fi
+            echo "pad2-linux fetch attempt $attempt failed; retrying in 20s" >&2
+            sleep 20
+          done
+          test "$fetched" = 1
           git -C pad2-linux checkout -q --detach FETCH_HEAD
           test "$(git -C pad2-linux rev-parse HEAD)" = "$commit"
           echo "pad2-linux $commit"
