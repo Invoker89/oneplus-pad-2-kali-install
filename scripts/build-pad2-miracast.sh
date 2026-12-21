@@ -45,5 +45,5 @@ ninja -C build >/dev/null
 
 mkdir -p "$OUT"
 install -m 755 build/src/gnome-network-displays "$OUT/gnome-network-displays"
-file "$OUT/gnome-network-displays"
+ls -l "$OUT/gnome-network-displays"
 echo "built $OUT/gnome-network-displays"
