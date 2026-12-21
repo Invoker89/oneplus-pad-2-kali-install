@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Onboard
+Exec=/usr/bin/onboard --not-show-in=GNOME,Unity --startup-delay=3.0
+Icon=onboard
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -7,10 +7,27 @@
 #   - rtw88 USB dongles in USB2 mode (switch_usb_mode=0)
 #   - Wi-Fi powersave off
 #   - us,ru keyboard layout with Alt+Shift toggle (system + Xfce xfconf)
+#   - original Smart Keyboard touchpad via synaptics (KA026_A_1.5.2)
+#   - Miracast launcher + patched gnome-network-displays + NetworkManager polkit
+#   - Onboard tray icon guard service (survives xfce4-panel restarts)
 # Only affects the offline image; never touches a tablet.
+#
+# Usage: kali-rootfs-hook.sh ROOTFS [PAD2_OS_SRC]
+# Assets are staged into $PAD2_OS_SRC/rootfs/kali-assets by
+# scripts/stage-kali-rootfs-assets.sh.
 set -euo pipefail
 
 R=$1
+SRC=${2:-}
+ASSETS="$SRC/rootfs/kali-assets"
+for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules \
+         xfce4-panel.xml onboard.desktop onboard-panel-guard.service \
+         99-pad2-kali.gschema.override gnome-network-displays; do
+  if [ ! -s "$ASSETS/$f" ]; then
+    echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
+    exit 1
+  fi
+done
 USER_NAME=${KALI_USER:-kali}
 USER_PASS=${KALI_PASSWORD:-kali}
 
@@ -195,4 +212,42 @@ EndSection
 EOF
 chmod 644 "$R/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf"
 
-echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics"
+# 7) Onboard on-screen keyboard: start minimized in the systray and keep its
+#    tray icon alive across xfce4-panel restarts with a small user service.
+install -d -m 755 "$R/usr/local/bin"
+install -m 755 "$ASSETS/onboard-panel-guard.sh" "$R/usr/local/bin/onboard-panel-guard.sh"
+install -d -m 755 "$R/usr/share/glib-2.0/schemas"
+install -m 644 "$ASSETS/99-pad2-kali.gschema.override" \
+  "$R/usr/share/glib-2.0/schemas/99-pad2-kali.gschema.override"
+if [ -x "$R/usr/bin/glib-compile-schemas" ]; then
+  chroot "$R" glib-compile-schemas /usr/share/glib-2.0/schemas
+fi
+
+home="$R/home/$USER_NAME"
+install -d -m 755 "$home/.config/autostart" \
+  "$home/.config/systemd/user/default.target.wants" \
+  "$home/.config/xfce4/panel/launcher-2400"
+install -m 644 "$ASSETS/onboard.desktop" "$home/.config/autostart/onboard.desktop"
+install -m 644 "$ASSETS/onboard-panel-guard.service" \
+  "$home/.config/systemd/user/onboard-panel-guard.service"
+ln -sfn ../onboard-panel-guard.service \
+  "$home/.config/systemd/user/default.target.wants/onboard-panel-guard.service"
+
+# 8) Miracast: patched gnome-network-displays (1080p30 / 4096 kbit/s defaults),
+#    launcher, desktop + panel launchers, NetworkManager polkit rule.
+install -d -m 755 "$R/opt/pad2-miracast/bin" "$R/usr/share/applications" \
+  "$R/etc/polkit-1/rules.d" "$home/Desktop"
+install -m 755 "$ASSETS/gnome-network-displays" \
+  "$R/opt/pad2-miracast/bin/gnome-network-displays"
+install -m 755 "$ASSETS/pad2-miracast" "$R/usr/local/bin/pad2-miracast"
+install -m 644 "$ASSETS/miracast.desktop" "$R/usr/share/applications/miracast.desktop"
+install -m 755 "$ASSETS/miracast.desktop" "$home/Desktop/miracast.desktop"
+install -m 644 "$ASSETS/miracast.desktop" \
+  "$home/.config/xfce4/panel/launcher-2400/miracast.desktop"
+install -m 644 "$ASSETS/xfce4-panel.xml" \
+  "$home/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+install -m 644 "$ASSETS/50-nm-kali.rules" "$R/etc/polkit-1/rules.d/50-nm-kali.rules"
+
+chown -R "$uid:$gid" "$home/.config" "$home/Desktop"
+
+echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard"

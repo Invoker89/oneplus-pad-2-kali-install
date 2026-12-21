@@ -1,0 +1,8 @@
+// Allow the desktop user `kali` to manage NetworkManager (Wi-Fi P2P groups
+// for Miracast via gnome-network-displays) without a polkit password prompt.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "kali" &&
+        action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+        return polkit.Result.YES;
+    }
+});

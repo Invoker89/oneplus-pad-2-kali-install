@@ -23,7 +23,13 @@ exit 0
 EOF
 chmod +x "$T/bin/chroot" "$T/bin/chown"
 
-PATH="$T/bin:$PATH" bash "$ROOT_DIR/scripts/kali-rootfs-hook.sh" "$T/root" >/dev/null
+# A fake patched gnome-network-displays binary staged like the workflow does.
+mkdir -p "$T/pad2-os"
+printf '#!/bin/sh\necho fake-gnome-network-displays\n' > "$T/fake-gnd"
+PATH="$T/bin:$PATH" bash "$ROOT_DIR/scripts/stage-kali-rootfs-assets.sh" \
+  "$T/pad2-os" "$T/fake-gnd" >/dev/null
+PATH="$T/bin:$PATH" bash "$ROOT_DIR/scripts/kali-rootfs-hook.sh" \
+  "$T/root" "$T/pad2-os" >/dev/null
 
 fail=0
 expect() {
@@ -61,6 +67,27 @@ expect "synaptics bottom-right corner right click" grep -Fq 'Option "RBCornerBut
 expect "synaptics two/three finger taps disabled" grep -Fq 'Option "TapButton2" "0"' "$TP"
 expect "synaptics two-finger scroll enabled" grep -Fq 'Option "VertTwoFingerScroll" "1"' "$TP"
 expect "synaptics pointer speed tuned" grep -Fq 'Option "AccelFactor" "0.07"' "$TP"
+
+# Onboard tray icon guard
+expect "onboard guard script executable" test -x "$R/usr/local/bin/onboard-panel-guard.sh"
+expect "onboard guard script restarts onboard" grep -Fq 'tray_icon_ok' "$R/usr/local/bin/onboard-panel-guard.sh"
+expect "onboard autostart entry" test -s "$R/home/kali/.config/autostart/onboard.desktop"
+expect "onboard user service" test -s "$R/home/kali/.config/systemd/user/onboard-panel-guard.service"
+expect "onboard user service enabled" test "$(readlink "$R/home/kali/.config/systemd/user/default.target.wants/onboard-panel-guard.service")" = "../onboard-panel-guard.service"
+expect "onboard starts minimized in tray" grep -Fq 'start-minimized=true' "$R/usr/share/glib-2.0/schemas/99-pad2-kali.gschema.override"
+
+# Miracast
+expect "miracast wrapper executable" test -x "$R/usr/local/bin/pad2-miracast"
+expect "miracast wrapper default resolution" grep -Fq '1920x1080@30' "$R/usr/local/bin/pad2-miracast"
+expect "miracast wrapper default bitrate" grep -Fq '4096' "$R/usr/local/bin/pad2-miracast"
+expect "patched gnome-network-displays installed" test -x "$R/opt/pad2-miracast/bin/gnome-network-displays"
+expect "miracast system desktop file" test -s "$R/usr/share/applications/miracast.desktop"
+expect "miracast desktop shortcut" test -x "$R/home/kali/Desktop/miracast.desktop"
+expect "miracast panel launcher file" test -s "$R/home/kali/.config/xfce4/panel/launcher-2400/miracast.desktop"
+PANEL="$R/home/kali/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+expect "xfce panel config has plugin 2400" grep -Fq 'value="2400"' "$PANEL"
+expect "xfce panel config launcher item" grep -Fq 'value="miracast.desktop"' "$PANEL"
+expect "polkit NetworkManager rule for kali" grep -Fq 'org.freedesktop.NetworkManager.' "$R/etc/polkit-1/rules.d/50-nm-kali.rules"
 
 if [ "$fail" -ne 0 ]; then
   echo "rootfs hook test: FAILED"

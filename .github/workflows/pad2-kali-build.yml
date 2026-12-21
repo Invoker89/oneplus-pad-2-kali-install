@@ -11,7 +11,7 @@ on:
       kali_packages:
         description: Kali packages (comma-separated; pad2-os hardware glue is always added)
         required: true
-        default: kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics
+        default: kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire
       kali_gib:
         description: Planned size of the `linux` partition in GiB (plan only, not applied)
         required: true
@@ -37,7 +37,7 @@ on:
       kali_packages:
         type: string
         required: false
-        default: "kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics"
+        default: "kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire"
       kali_gib:
         type: string
         required: false
@@ -309,10 +309,22 @@ jobs:
           bash pad2-os/scripts/build/build-uki.sh pad2-os/out/boot/uki
         working-directory: ${{ github.workspace }}
 
+      - name: Build patched gnome-network-displays (Miracast quality overrides)
+        run: |
+          set -euo pipefail
+          rm -rf pad2-miracast-out
+          mkdir -p pad2-miracast-out
+          docker run --rm --platform linux/arm64 \
+            -v "$PWD:/src:ro" \
+            -v "$PWD/pad2-miracast-out:/out" \
+            kalilinux/kali-rolling bash /src/scripts/build-pad2-miracast.sh /out
+          file pad2-miracast-out/gnome-network-displays
+
       - name: Build Kali rootfs + pad2-os hardware overlays + modules/firmware
         run: |
           set -euo pipefail
-          install -m 755 scripts/kali-rootfs-hook.sh pad2-os/rootfs/kali-rootfs-hook.sh
+          bash scripts/stage-kali-rootfs-assets.sh pad2-os pad2-miracast-out/gnome-network-displays
+          test -s pad2-os/rootfs/kali-rootfs-hook.sh
           SSH_PUBKEY=${{ github.workspace }}/artifacts/ssh-public-key.pub \
           MODROOT=${{ github.workspace }}/pad2-os/out/kernel/modroot \
           FWDIR=${{ github.workspace }}/pad2-os/blobs/firmware \
@@ -365,6 +377,19 @@ jobs:
           grep -q '^kali:' /tmp/rootfs-passwd
           debugfs -R 'cat /etc/hostname' pad2-os/out/rootfs/rootfs.img 2>/dev/null > /tmp/rootfs-hostname
           grep -qx 'caihong' /tmp/rootfs-hostname
+          # Pad 2 baked tweaks: touchpad, Miracast, Onboard guard
+          for f in /etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf \
+                   /usr/local/bin/pad2-miracast \
+                   /opt/pad2-miracast/bin/gnome-network-displays \
+                   /etc/polkit-1/rules.d/50-nm-kali.rules \
+                   /usr/local/bin/onboard-panel-guard.sh \
+                   /home/kali/.config/autostart/onboard.desktop \
+                   /home/kali/.config/xfce4/panel/launcher-2400/miracast.desktop; do
+            debugfs -R "stat $f" pad2-os/out/rootfs/rootfs.img 2>/dev/null | grep -q 'Type: regular' || {
+              echo "rootfs verification failed: missing $f"; exit 1; }
+          done
+          debugfs -R 'cat /home/kali/Desktop/miracast.desktop' pad2-os/out/rootfs/rootfs.img 2>/dev/null | grep -Fq 'pad2-miracast'
+          debugfs -R 'cat /etc/polkit-1/rules.d/50-nm-kali.rules' pad2-os/out/rootfs/rootfs.img 2>/dev/null | grep -Fq 'org.freedesktop.NetworkManager.'
           # UKI must carry .linux/.initrd/.dtb/.cmdline/.osrel
           python3 scripts/verify-uki-sections.py \
             "pad2-os/out/boot/uki/$(cat pad2-os/out/boot/uki/uki-filename)"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Трансляция на ТВ (Miracast)
+Name[en]=Cast to TV (Miracast)
+Comment=Показать экран планшета на ТВ через Miracast
+Comment[en]=Mirror the tablet screen to a TV via Miracast
+Exec=/usr/local/bin/pad2-miracast
+Icon=video-display
+Terminal=false
+Categories=Network;AudioVideo;
+StartupNotify=true

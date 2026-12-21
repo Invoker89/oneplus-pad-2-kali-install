@@ -18,7 +18,7 @@ This repository contains **everything in one place**: the guide, GitHub Actions 
 | --- | --- |
 | `.github/workflows/` | GitHub Actions build. The main workflow is **`pad2-kali-all`** (builds everything with one click) |
 | `scripts/` | Scripts and patches: rootfs tweaks, panel patch, quiet boot logs, module builds, etc. |
-| `config/` | `usb-dongles.fragment`, dongle firmware in `config/firmware/`, splash image |
+| `config/` | `usb-dongles.fragment`, dongle firmware in `config/firmware/`, splash image, Pad 2 Kali settings (`config/kali/`: Miracast, Onboard, polkit, Xfce panel) |
 | `tools/` | `prepare-inputs.sh` — helper for the manual input-preparation path |
 | `tests/` | Automatic tests (run in CI) |
 | `docs/` | Detailed guide (`FULL.ru.md`, `FULL.en.md`) and build details (`BUILD.ru.md`) |
@@ -29,6 +29,8 @@ This repository contains **everything in one place**: the guide, GitHub Actions 
 - Native Kali Linux on a dedicated `linux` partition; Android (OxygenOS) stays on its own partitions.
 - On power-on the **Shelf** menu appears: **Kali** (default) or **Android**, waiting 15 seconds.
 - Working: display and touch, Wi-Fi 7 (5 GHz), Bluetooth, audio, sensors, USB-C PD charging, USB Wi-Fi dongles (Realtek 8192EU / 8812AU / 8821AU; the 8821AU combo also has working Bluetooth).
+- Miracast to TV: desktop shortcut "Cast to TV (Miracast)" and a panel icon; defaults are the maximum tested quality 1920x1080@30 and 4096 kbit/s. On our TV dongle the picture lags noticeably — that is a dongle limitation, its firmware is left untouched.
+- Onboard on-screen keyboard starts minimized in the tray; a guard restarts it after Xfce panel restarts so the tray icon does not disappear.
 - Original OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard, touchpad pointer, one-finger tap = left click, bottom-right corner tap = right click, two-finger scroll; two/three-finger taps are disabled. Firmware KA026_A_1.5.2 is supported by scripts/patch-pogo-touchpad.py; the synaptics Xorg config is baked into the image.
 - Pad 2 settings are baked into `rootfs.img`: 40 % brightness at boot, stable dongle names (`wlanac`, `wlanac2`, `wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode, Wi-Fi powersave off, `us,ru` keyboard layout with Alt+Shift toggle.
 
@@ -153,10 +155,20 @@ Do not press "Download and install" in the OxygenOS system update app.
 - **The tablet is not visible in adb/fastboot** — check the USB 2.0 cable/port, `adb devices` / `fastboot devices`.
 - **Need to roll everything back** — see the "Rollback" section in [docs/FULL.en.md](docs/FULL.en.md).
 
-## Backing up and resetting Kali
+## Backing up, keeping a reserve before reinstall, and resetting Kali
 
-- **Backing up `/home/kali`:** `tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali`, then copy the archive to your computer.
-- **Resetting Kali to a clean state:** flash a clean `rootfs.img` into the `linux` partition (`fastboot flash linux rootfs.img`) — Android and ESP are not touched; after boot run `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` is not needed for a Kali reset (it wipes Android data). Details are in [docs/FULL.en.md](docs/FULL.en.md).
+Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) keep a reserve on your computer/USB stick:
+- the old working images: `rootfs.img`, `esp-native-dbg.img`, `pad2-uefi-shelf-avb.img`, GPT dumps (`sda-gpt-primary-new.img`, `sda-gpt-backup-new.img`) and the full partition backup (`pad2-backup/`);
+- an archive of your files and custom settings:
+  ```bash
+  # on the tablet in Kali
+  tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali
+  sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
+  scp /tmp/kali-home-*.tar.gz /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
+  ```
+  (drop directories that do not exist in `/etc`; the point is to keep your own changes).
+
+- **Resetting Kali to a clean state:** flash a clean `rootfs.img` into the `linux` partition (`fastboot flash linux rootfs.img`) — Android and ESP are not touched; after boot run `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` is not needed for a Kali reset (it wipes Android data). If the new image does not suit you, flash the old `rootfs.img` back (and the old ESP if needed). Details are in [docs/FULL.en.md](docs/FULL.en.md).
 
 ## Limitations
 
@@ -164,6 +176,7 @@ Do not press "Download and install" in the OxygenOS system update app.
 - USB-C DisplayPort alt-mode does not work.
 - There is no hardware RTC — time is synced over the network at boot.
 - Sleep is disabled; charging together with a USB dongle requires a USB-C hub with PD.
+- Miracast to TV works, but our TV dongle shows noticeable lag; quality settings (720p/1080p, 5 GHz) do not remove it and there is no public dongle firmware — the dongle is not reflashed. Wired USB-C to HDMI/DP (DP alt-mode) does not work yet.
 - The `com.oplus.ota` package in OxygenOS 16 cannot be disabled without root; OTA updates are disabled as far as possible — do not start an update manually.
 
 ## Detailed documents

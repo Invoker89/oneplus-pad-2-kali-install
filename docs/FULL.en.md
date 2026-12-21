@@ -61,7 +61,7 @@ In short:
 
 1. Create a **private copy** of the build repository: on its page click **Use this template → Create a new repository** and choose **Private**. In the copy's settings enable **Actions** and under *Settings → Actions → General → Workflow permissions* select **Read and write permissions** (the workflows publish results to the `pad2-artifacts` release). Never upload your backups or blobs to the public repository.
 2. Prepare your own per-unit data following `conasg/pad2-os/docs/INSTALL.md` (section 2): backup of partitions and GPT (`pad2-backup/`) and the full OxygenOS OTA of your version. **Quick path:** create `pad2-backup.tar` (`tar -C <parent> -cf pad2-backup.tar pad2-backup`), split `pad2-backup.tar` and `OTA.zip` into parts if needed with `split -b 1900M -d -a 2 … .part-`, create a release tagged `pad2-artifacts` in your private copy, upload `pad2-backup.tar` (or its parts) and `OTA.zip.part-*` (or pass a direct OTA link via `ota_url`), and run the **`pad2-kali-blobs-prepare`** workflow — it will build `pad2-blobs.tar` + `.sha256` and extract `sda-gpt-primary.img`/`sda-gpt-backup.img` into the release. Then add your **public** SSH key `ssh-public-key.pub`. **Manual path:** `extract-blobs.sh` + `tools/prepare-inputs.sh --upload …` from the build repository.
-3. Run the **`pad2-kali-build`** workflow (or just **`pad2-kali-all`**, which runs steps 3–4 at once). Defaults: `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics`, `linux` 180 GiB, rootfs 16G, `publish_release=true`. It validates the inputs (files present, sha256, SSH key format) and builds the rootfs (`rootfs.img.zst` in artifact `pad2-kali-arm64-<run_id>`), the UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT images, UKI and `esp-layout.json` in the `pad2-artifacts` release. The first run takes ~1–1.5 hours (kernel ~45–50 minutes); later runs are faster.
+3. Run the **`pad2-kali-build`** workflow (or just **`pad2-kali-all`**, which runs steps 3–4 at once). Defaults: `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire`, `linux` 180 GiB, rootfs 16G, `publish_release=true`. It validates the inputs (files present, sha256, SSH key format) and builds the rootfs (`rootfs.img.zst` in artifact `pad2-kali-arm64-<run_id>`), the UEFI Shelf (`pad2-uefi-shelf-avb.img`), GPT images, UKI and `esp-layout.json` in the `pad2-artifacts` release. The first run takes ~1–1.5 hours (kernel ~45–50 minutes); later runs are faster.
 4. Run the **`pad2-kali-native-esp`** workflow (this step already runs automatically in `pad2-kali-all`). If you pass `bt_bdaddr` (`AA:BB:CC:DD:EE:FF`), it is written into the DTB; otherwise the address is taken from `unit/bt_bdaddr` inside your `pad2-blobs.tar` (or from a local `config/bt_bdaddr`). The address is validated at the very start of the workflow, before the kernel build. The workflow builds the working ESP for the Shelf menu: `esp-native-dbg.img.xz` and `SHA256SUMS.native` in the `pad2-artifacts` release.
 5. Download the final files and verify sha256 against `SHA256SUMS` / `SHA256SUMS.native`:
    - `rootfs.img` — decompress `rootfs.img.zst` from the `pad2-kali-build` artifact (`zstd -d rootfs.img.zst -o rootfs.img`);
@@ -138,6 +138,14 @@ This updates the kernel/initramfs/firmware in ESP without reinstalling the rootf
 
 Linux has no "factory reset" button like Android or Windows. In our layout the clean state of Kali is the original `rootfs.img` flashed into the `linux` partition; ESP, GPT and Android are not touched. Back up your files and settings first.
 
+### 0. Keep a reserve before reinstalling
+
+Reinstalling Kali means writing a new `rootfs.img` into the `linux` partition (the whole rootfs is replaced). Before flashing, keep on your computer or USB stick:
+- the old working images: `rootfs.img`, `esp-native-dbg.img`, `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` and the full per-unit partition backup (`pad2-backup/`);
+- archives of `/home/kali` and your settings from `/etc` (commands in the next item).
+
+If the new image does not suit you, flash the old `rootfs.img` (and the old ESP if needed) back — Android and GPT are not affected.
+
 ### 1. Save `/home/kali` and ESP
 
 ```bash
@@ -151,7 +159,14 @@ rsync -aH /home/kali/ <user>@<pc>:/backup/kali-home/
 # optional — ESP backup (your Bluetooth address is stored in the DTB)
 sudo dd if=/dev/disk/by-partlabel/esp of=/tmp/esp-backup.img bs=4M status=progress
 scp /tmp/esp-backup.img <user>@<pc>:/backup/
+
+# optional — your /etc customisations (touchpad, keyboard module, services, polkit)
+sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz \
+  X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
+scp /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
 ```
+
+If your tablet has other custom files under `/etc` (for example `/etc/pad2-pogo-kbd/` or your own udev/NetworkManager rules), add them to the `tar` command or archive the whole `/etc`.
 
 `/tmp` is cleared on reboot, so copy the archive to your computer/USB stick before flashing.
 
@@ -224,6 +239,29 @@ Conclusions:
 - keep the Tenda U12 in USB2 mode (`/etc/modprobe.d/rtw88-usb-usb2.conf`: `options rtw88_usb switch_usb_mode=0`): on the tablet's USB3 bus it may hit EPROTO/resets;
 - RTL8192EU (`wlanusb`) is 2.4 GHz only.
 
+## Miracast: casting to a TV
+
+The image includes screen casting to a TV/Miracast sink (tested with a `UniMirrorLite-…` TV dongle):
+
+- the desktop has a **"Cast to TV (Miracast)"** shortcut and the top Xfce panel has a monitor icon (launcher `2400`); both run `/usr/local/bin/pad2-miracast`;
+- the wrapper starts the patched `/opt/pad2-miracast/bin/gnome-network-displays` with the maximum tested defaults: `PAD2_WFD_RES=1920x1080@30`, `PAD2_WFD_BITRATE=4096` (kbit/s);
+- the **Network Displays** window opens with the sink list: select your TV dongle and wait a few seconds.
+
+Things to know:
+
+- P2P uses the 2.4 GHz channel 6; the tablet can stay connected to its normal 5 GHz Wi-Fi at the same time;
+- if the sink is not found, make sure it is powered on and nobody else is casting to it, then launch the shortcut again;
+- the image installs `gnome-network-displays`, `dnsmasq-base`, `nftables`, `iptables`, `avahi-daemon`, `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, `xdg-desktop-portal-xapp`, `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav`, `gstreamer1.0-tools`, `gstreamer1.0-pipewire`; the polkit rule `/etc/polkit-1/rules.d/50-nm-kali.rules` lets user `kali` manage NetworkManager without a password prompt;
+- the patched `gnome-network-displays` is built in CI from 0.99.0 sources by `scripts/build-pad2-miracast.sh` and `scripts/patch-gnome-network-displays.py` (it reads `PAD2_WFD_RES` and `PAD2_WFD_BITRATE`); the compiled binary is not committed to the public repo, it is baked into `rootfs.img`;
+- to experiment with quality: `sudo env PAD2_WFD_RES=1280x720@60 PAD2_WFD_BITRATE=4096 /usr/local/bin/pad2-miracast`;
+- **Lag:** our TV dongle (generic ONE PRO kit, board `MATE_DT257W_RX_V06`, Actions-Micro AM8268D SoC) shows noticeable lag; 1080p/720p, 60/30 fps, 5 GHz and disabling the compositor did not help. There is no public dongle firmware, so **the dongle is not reflashed**. This is a limitation of the wireless Miracast dongle, not Kali. A lag-free alternative is wired USB-C to HDMI/DisplayPort, but DP alt-mode is not implemented on the Pad 2 yet (see "Limitations").
+
+## Onboard on-screen keyboard
+
+- the `onboard` package starts minimised in the tray (`show-status-icon=true`, `start-minimized=true` in `/usr/share/glib-2.0/schemas/99-pad2-kali.gschema.override`), autostart is `~/.config/autostart/onboard.desktop`;
+- after an Xfce panel restart (`xfce4-panel --restart`) the Onboard tray icon sometimes gets lost; the user service `onboard-panel-guard.service` (script `/usr/local/bin/onboard-panel-guard.sh`) watches the panel PID, restarts Onboard and hides the keyboard again if it was hidden;
+- check/restart manually: `systemctl --user status onboard-panel-guard.service`, `systemctl --user restart onboard-panel-guard.service`.
+
 ## Disabling OxygenOS OTA updates (anti-rollback)
 
 After installing the Shelf in `boot_a` and changing the partition layout, OxygenOS OTA updates must not be installed: an update may overwrite the bootloader/layout or lead to an irreversible rollback. Automatic updates should be disabled.
@@ -267,7 +305,7 @@ Tested on `OPD2403_16.0.5.1302(EX01)`; package names may differ on other OxygenO
 
 ## Our tweaks (what was needed for the Pad 2)
 
-The settings in this section (brightness, dongle udev names, `switch_usb_mode=0`, Wi-Fi powersave off, `us,ru` layout) are applied automatically when building `rootfs.img` by `scripts/kali-rootfs-hook.sh` — no manual steps are needed.
+The settings in this section (brightness, dongle udev names, `switch_usb_mode=0`, Wi-Fi powersave off, `us,ru` layout, synaptics touchpad, Miracast, Onboard) are applied automatically when building `rootfs.img` by `scripts/kali-rootfs-hook.sh` — no manual steps are needed.
 
 - **Panel** (`scripts/patch-nt36532.py`): a panel left enabled by the bootloader is re-initialised by a power cycle in `prepare()` (otherwise noise/bands appear). Parameter `full_init_on_inherit=1`.
 - **Brightness**: after a reboot `systemd-backlight` could restore the minimum step (409/2047, a "black screen"). Fix: mask `systemd-backlight@backlight:ktz8866-backlight.service` and set 40 % (818) at boot with `brightness-init.service`.
@@ -279,7 +317,9 @@ The settings in this section (brightness, dongle udev names, `switch_usb_mode=0`
   - udev rules: `70-rtl8xxxu-name.rules`, `70-rtw88-name.rules`; NetworkManager profiles are bound to interface names; `wlan0` always stays with the built-in ath12k.
   - Vendor OOT drivers (`88XXau`, `8192eu`) are not used: on this tablet they cause a silent reset (blacklisted).
 - **Keyboard**: Russian layout — `/etc/default/keyboard` (`XKBLAYOUT="us,ru"`, `XKBOPTIONS="grp:alt_shift_toggle"`) + the xfconf channel `keyboard-layout` (`XkbLayout` `us,ru`, `XkbOptions` `grp:alt_shift_toggle`).
-- **Original Smart Keyboard + touchpad (OPK2402, pogo pins)**: the pad2-linux kernel driver `oneplus-pogo-kbd` expects firmware KA026_A_1.5.7; older KA026_A_1.5.2 inserts two extra timestamp bytes before count/buttons (`5n+4` instead of `5n+2`). `scripts/patch-pogo-touchpad.py` (applied in the kernel build workflows) accepts both layouts. For laptop-style behaviour the rootfs includes `xserver-xorg-input-synaptics` and `/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf`: one-finger tap = left click, bottom-right corner tap = right click, two-finger drag = scroll, two/three-finger taps disabled, tuned pointer speed (`MinSpeed 1.1`, `MaxSpeed 1.95`, `AccelFactor 0.07`).
+- **Original Smart Keyboard + touchpad (OPK2402, pogo pins)**: the pad2-linux kernel driver `oneplus-pogo-kbd` expects firmware KA026_A_1.5.7; older KA026_A_1.5.2 inserts two extra timestamp bytes before count/buttons (`5n+4` instead of `5n+2`). `scripts/patch-pogo-touchpad.py` (applied in the kernel build workflows) accepts both layouts. For laptop-style behaviour the rootfs includes `xserver-xorg-input-synaptics` and `/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf`: one-finger tap = left click, bottom-right corner tap = right click, two-finger drag = scroll, two/three-finger taps disabled, tuned pointer speed (`MinSpeed 1.1`, `MaxSpeed 1.95`, `AccelFactor 0.07`). In a fresh image the patched module is already in the kernel/initramfs; on an existing installation without reflashing you can put it at `/etc/pad2-pogo-kbd/oneplus-pogo-kbd.ko` and load it with `pad2-pogo-module.service` before udev runs.
+- **Miracast** (`scripts/build-pad2-miracast.sh`, `scripts/patch-gnome-network-displays.py`, `config/kali/`): CI builds patched `gnome-network-displays` with `PAD2_WFD_RES`/`PAD2_WFD_BITRATE` support; the `/usr/local/bin/pad2-miracast` wrapper, desktop shortcut and Xfce panel launcher `2400`, NetworkManager polkit rule and Miracast packages are baked into `rootfs.img`.
+- **Onboard**: the `onboard-panel-guard.service` guard + `/usr/local/bin/onboard-panel-guard.sh` script, autostart of the minimised keyboard and the gschema override are baked into the image.
 - **Initialisation**: the initramfs mounts a tmpfs over `/usr/lib/modules` and `/usr/lib/firmware` (merging initramfs and rootfs), brings up the USB-gadget network `172.16.42.1` for debugging, then `switch_root`s into the rootfs with the ext4 label `caihong-root`.
 
 ## If something goes wrong
@@ -303,6 +343,7 @@ Typical build workflow errors (more details in [BUILD.ru.md](BUILD.ru.md)):
 
 These are known hardware/upstream limitations, not installation errors:
 
+- **Miracast** — works, but our TV dongle has noticeable lag; quality settings (1080p/720p, 60/30 fps, 5 GHz) do not remove it, and there is no public dongle firmware — the dongle is not reflashed. Lag-free output needs wired USB-C to HDMI/DP, but DP alt-mode is not implemented yet (next item).
 - **Camera** — not configured in the current build: `pad2-kali-build` builds the rootfs with `build_camera=false` by default; upstream `pad2-os` requires per-unit camera/ANR/IPE profiles from the OTA/device for the camera. Building with `build_camera=true` without preparing that data is not guaranteed to work.
 - **USB-C DisplayPort alt-mode** — does not work; it needs separate `msm` DP + UCSI + DTS work. Charging, USB data and USB hubs work.
 - **No hardware RTC** — time is synced over the network (HTTP/NTP) at boot; until it syncs, the system clock may be wrong.

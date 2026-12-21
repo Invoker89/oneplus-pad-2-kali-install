@@ -18,7 +18,7 @@
 | --- | --- |
 | `.github/workflows/` | Сборка в GitHub Actions. Главный workflow — **`pad2-kali-all`** (собирает всё одной кнопкой) |
 | `scripts/` | Скрипты и патчи: настройки rootfs, патч панели, тихие логи, сборка модулей и т.д. |
-| `config/` | `usb-dongles.fragment`, прошивки для донглов `config/firmware/`, картинка splash |
+| `config/` | `usb-dongles.fragment`, прошивки для донглов `config/firmware/`, картинка splash, настройки Kali для Pad 2 (`config/kali/`: Miracast, Onboard, polkit, панель Xfce) |
 | `tools/` | `prepare-inputs.sh` — помощник для ручной подготовки своих файлов |
 | `tests/` | Автотесты (запускаются в CI) |
 | `docs/` | Подробная инструкция (`FULL.ru.md`, `FULL.en.md`) и детали сборки (`BUILD.ru.md`) |
@@ -29,6 +29,8 @@
 - Нативная Kali Linux на отдельном разделе `linux`, Android (OxygenOS) остаётся на своих разделах.
 - При включении появляется меню **Shelf**: **Kali** (по умолчанию) или **Android**, ждёт 15 секунд.
 - Работают: экран и тач, Wi‑Fi 7 (5 ГГц), Bluetooth, звук, датчики, зарядка USB‑C PD, USB‑донглы Wi‑Fi (Realtek 8192EU / 8812AU / 8821AU, у комбо 8821AU ещё и Bluetooth).
+- Miracast на ТВ: ярлык «Трансляция на ТВ (Miracast)» на рабочем столе и иконка на панели; по умолчанию максимальное проверенное качество 1920×1080@30 и 4096 кбит/с. На нашем ТВ‑донгле картинка заметно запаздывает — это ограничение донгла, его прошивка не трогается.
+- Экранная клавиатура Onboard запускается свёрнутой в трей; сторож перезапускает её после перезапуска панели Xfce, чтобы иконка не пропадала.
 - Оригинальная клавиатура OnePlus Pad 2 Smart Keyboard (pogo-пины + тачпад): клавиатура и тачпад работают; один палец — курсор, одиночный тап — левый клик, тап в правом нижнем углу — правый клик, два пальца — прокрутка; двух/трёхпальцевые тапы отключены. Прошивка клавиатуры KA026_A_1.5.2 поддерживается патчем scripts/patch-pogo-touchpad.py, конфиг synaptics запечён в образ.
 - Настройки Pad 2 уже запечены в `rootfs.img`: яркость 40 % при загрузке, стабильные имена донглов (`wlanac`, `wlanac2`, `wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88, выключенный Wi‑Fi powersave, раскладка `us,ru` с переключением Alt+Shift.
 
@@ -153,10 +155,20 @@ adb shell am force-stop com.oplus.ota
 - **Планшет не виден в adb/fastboot** — проверь USB‑2.0 кабель/порт, `adb devices` / `fastboot devices`.
 - **Нужно всё вернуть назад** — см. раздел «Откат» в [docs/FULL.ru.md](docs/FULL.ru.md).
 
-## Бэкап и сброс Kali
+## Бэкап, резерв перед переустановкой и сброс Kali
 
-- **Бэкап `/home/kali`:** `tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali`, скопируй архив на компьютер.
-- **Сброс Kali к чистому состоянию:** залей чистый `rootfs.img` в раздел `linux` (`fastboot flash linux rootfs.img`) — Android и ESP не трогаются, а после загрузки выполни `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` для сброса Kali не нужен (он стирает данные Android). Подробнее — в [docs/FULL.ru.md](docs/FULL.ru.md).
+Перед переустановкой Kali (записью нового `rootfs.img` в раздел `linux`) обязательно оставьте себе резерв:
+- старые рабочие образы: `rootfs.img`, `esp-native-dbg.img`, `pad2-uefi-shelf-avb.img`, дампы GPT (`sda-gpt-primary-new.img`, `sda-gpt-backup-new.img`) и полный бэкап разделов (`pad2-backup/`); храните их на компьютере/флешке, пока новый образ не проверен;
+- архив пользовательских файлов и своих настроек:
+  ```bash
+  # на планшете в Kali
+  tar -C /home -czf /tmp/kali-home-$(date +%F).tar.gz kali
+  sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
+  scp /tmp/kali-home-*.tar.gz /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
+  ```
+  (если каких-то каталогов в `/etc` нет — просто уберите их из команды; главное сохранить свои правки).
+
+- **Сброс Kali к чистому состоянию:** залей чистый `rootfs.img` в раздел `linux` (`fastboot flash linux rootfs.img`) — Android и ESP не трогаются, а после загрузки выполни `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` для сброса Kali не нужен (он стирает данные Android). Если новый образ не подошёл — верни старый `rootfs.img` (и при необходимости старый ESP). Подробнее — в [docs/FULL.ru.md](docs/FULL.ru.md).
 
 ## Ограничения
 
@@ -164,6 +176,7 @@ adb shell am force-stop com.oplus.ota
 - Видеовыход через USB‑C (DP alt‑mode) не работает.
 - Аппаратного RTC нет — время синхронизируется по сети при загрузке.
 - Сон отключён; зарядка вместе с USB‑донглом — только через USB‑C хаб с PD.
+- Miracast на ТВ работает, но на нашем ТВ‑донгле есть заметная задержка; качество (720p/1080p, 5 ГГц) её не убирает, публичной прошивки донгла нет — донгл не перепрошиваем. Проводной USB‑C → HDMI/DP (DP alt‑mode) пока не работает.
 - Пакет `com.oplus.ota` в OxygenOS 16 без root не отключается; OTA отключены насколько возможно — не запускай обновление вручную.
 
 ## Подробные документы

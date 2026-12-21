@@ -73,6 +73,69 @@ else
   note "Xfce keyboard-layout.xml not found for user $USER_NAME: $xkb"
 fi
 
+echo "-- original Smart Keyboard touchpad --"
+tp=/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf
+if [ -r "$tp" ] && has_grep "$tp" 'Driver "synaptics"' && has_grep "$tp" 'Option "RBCornerButton" "3"' && has_grep "$tp" 'Option "TapButton2" "0"'; then
+  ok "synaptics touchpad config present (tap=left, bottom-right corner=right, multi-finger taps off)"
+else
+  bad "missing or incomplete $tp"
+fi
+if grep -qs '^oneplus_pogo_kbd ' /proc/modules; then
+  ok "oneplus-pogo-kbd module loaded"
+else
+  note "oneplus-pogo-kbd module is not loaded (keyboard may be detached)"
+fi
+if command -v xinput >/dev/null 2>&1; then
+  if xinput list --name-only 2>/dev/null | grep -Fq 'OnePlus Pad Smart Keyboard Touchpad'; then
+    ok "Smart Keyboard touchpad input device present"
+  else
+    note "Smart Keyboard touchpad not found (keyboard not attached or running over SSH without DISPLAY)"
+  fi
+fi
+
+echo "-- Miracast --"
+for f in /usr/local/bin/pad2-miracast /opt/pad2-miracast/bin/gnome-network-displays \
+         /usr/share/applications/miracast.desktop /etc/polkit-1/rules.d/50-nm-kali.rules \
+         "/home/$USER_NAME/Desktop/miracast.desktop"; do
+  if [ -s "$f" ]; then
+    ok "Miracast file present: $f"
+  else
+    bad "missing Miracast file: $f"
+  fi
+done
+if has_grep /usr/local/bin/pad2-miracast '1920x1080@30' && has_grep /usr/local/bin/pad2-miracast '4096'; then
+  ok "pad2-miracast defaults: 1920x1080@30 / 4096 kbit/s"
+else
+  bad "pad2-miracast wrapper does not contain expected quality defaults"
+fi
+if dpkg -s gnome-network-displays >/dev/null 2>&1; then
+  ok "gnome-network-displays package installed"
+else
+  bad "gnome-network-displays package is not installed"
+fi
+panel="/home/$USER_NAME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+if [ -r "$panel" ] && grep -Fq 'value="2400"' "$panel" && grep -Fq 'miracast.desktop' "$panel"; then
+  ok "Xfce panel Miracast launcher configured"
+else
+  note "Xfce panel launcher 2400 not found in $panel"
+fi
+
+echo "-- Onboard --"
+for f in /usr/local/bin/onboard-panel-guard.sh \
+         "/home/$USER_NAME/.config/autostart/onboard.desktop" \
+         "/home/$USER_NAME/.config/systemd/user/onboard-panel-guard.service"; do
+  if [ -s "$f" ]; then
+    ok "Onboard file present: $f"
+  else
+    bad "missing Onboard file: $f"
+  fi
+done
+if dpkg -s onboard >/dev/null 2>&1; then
+  ok "onboard package installed"
+else
+  bad "onboard package is not installed"
+fi
+
 echo "-- boot log noise --"
 dmesg_out=$(dmesg 2>/dev/null || true)
 if [ -z "$dmesg_out" ]; then

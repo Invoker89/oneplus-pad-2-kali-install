@@ -43,15 +43,16 @@ Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──►
 | `.github/workflows/pad2-kali-layout.yml` | Опционально: пересборка GPT + макета ESP под другой размер `linux` |
 | `.github/workflows/pad2-kali-publish-rootfs.yml` | Опционально: выкладка `rootfs.img.zst` частями в релиз (удобно скачивать) |
 | `.github/workflows/pad2-kali-ci.yml` | CI: actionlint, shellcheck/py_compile, тесты и защита от per‑unit файлов |
-| `scripts/kali-rootfs-hook.sh` | Создаёт пользователя `kali` и **запекает в rootfs** наши настройки Pad 2 (см. ниже) |
-| `scripts/` | Патчи (`patch-nt36532.py`, `patch-kernel-logs.py`, `patch-debug-init.py`), сборка модуля панели, `make-pad2-blobs.sh`, `provision-esp-native.sh`, `make-splash.py` и др. |
+| `scripts/kali-rootfs-hook.sh` | Создаёт пользователя `kali` и **запекает в rootfs** наши настройки Pad 2 (см. ниже); ассеты для него готовит `scripts/stage-kali-rootfs-assets.sh` |
+| `scripts/` | Патчи (`patch-nt36532.py`, `patch-kernel-logs.py`, `patch-debug-init.py`, `patch-pogo-touchpad.py`, `patch-gnome-network-displays.py`), сборка пропатченного Miracast‑бинарника (`build-pad2-miracast.sh`), обёртка `pad2-miracast.sh`, сторож Onboard (`onboard-panel-guard.sh`), сборка модуля панели, `make-pad2-blobs.sh`, `provision-esp-native.sh`, `make-splash.py` и др. |
 | `tools/prepare-inputs.sh` | Локальный помощник для ручного пути: проверяет бэкап/blob’ы/SSH‑ключ, пакует `pad2-blobs.tar` и печатает (или с `--upload` выполняет) команды `gh release` |
 | `tools/download-release.sh`, `tools/download-release.ps1` | Скачивают файлы из релиза `pad2-artifacts` (и при `--run-id`/`-RunId` `rootfs.img`), сверяют sha256 и распаковывают `esp-native-dbg.img` |
-| `tools/post-install-check.sh` | Проверка планшета после установки (яркость, udev, USB2, powersave, раскладка, dmesg, Wi‑Fi/BT) |
+| `tools/post-install-check.sh` | Проверка планшета после установки (яркость, udev, USB2, powersave, раскладка, тачпад, Miracast, Onboard, dmesg, Wi‑Fi/BT) |
 | `tests/` | Офлайн‑тесты (`test-kali-rootfs-hook.sh`, `test-prepare-inputs.sh`), запускаются в CI и не требуют планшета |
 | `config/usb-dongles.fragment` | Фрагмент конфига ядра: встроенные драйверы `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` и др. |
 | `config/firmware/` | Generic‑прошивки из Debian `firmware-realtek` для встроенных драйверов донглов (подробности — в `config/firmware/README.md`) |
 | `config/splash-bg.png`, `config/kali-logo.png` | Картинка загрузочного splash и логотип |
+| `config/kali/` | Ассеты для rootfs: ярлык и панельный launcher Miracast, polkit‑правило NetworkManager, `xfce4-panel.xml` с launcher `2400`, автозапуск/сервис/gschema Onboard |
 | `config/bt_bdaddr` | **Не хранится в репозитории** — per‑unit Bluetooth‑адрес передаётся параметром workflow или через ваши приватные данные |
 
 ## Что уже запечено в `rootfs.img` (наши настройки Pad 2)
@@ -62,7 +63,10 @@ Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──►
 - **Стабильные имена USB‑донглов**: udev‑правила `70-rtl8xxxu-name.rules` (`wlanusb`) и `70-rtw88-name.rules` (`wlanac`/`wlanac2`); встроенный `ath12k` всегда остаётся `wlan0`;
 - **USB2‑режим rtw88**: `/etc/modprobe.d/rtw88-usb-usb2.conf` с `options rtw88_usb switch_usb_mode=0` — Tenda U12/8821AU не срываются в SuperSpeed;
 - **Wi‑Fi powersave выключен**: `/etc/NetworkManager/conf.d/20-wifi-powersave-off.conf` (`wifi.powersave = 2`);
-- **Русская раскладка**: `/etc/default/keyboard` (`us,ru`, `grp:alt_shift_toggle`) и Xfce‑канал `keyboard-layout` в `~/.config/xfce4/xfconf/xfce-perchannel-xml/keyboard-layout.xml` для пользователя `kali`.
+- **Русская раскладка**: `/etc/default/keyboard` (`us,ru`, `grp:alt_shift_toggle`) и Xfce‑канал `keyboard-layout` в `~/.config/xfce4/xfconf/xfce-perchannel-xml/keyboard-layout.xml` для пользователя `kali`;
+- **Оригинальный тачпад Smart Keyboard** (прошивка `KA026_A_1.5.2`): `/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf` (synaptics, тап = левый клик, правый нижний угол = правый клик, два пальца = прокрутка, мультитап отключён); ядро/initramfs собираются с `scripts/patch-pogo-touchpad.py`;
+- **Miracast**: пропатченный `gnome-network-displays` в `/opt/pad2-miracast/bin/` (собирается в CI из исходников 0.99.0 через `scripts/build-pad2-miracast.sh`), обёртка `/usr/local/bin/pad2-miracast` (`PAD2_WFD_RES=1920x1080@30`, `PAD2_WFD_BITRATE=4096`), polkit‑правило `/etc/polkit-1/rules.d/50-nm-kali.rules`, ярлык на рабочем столе, launcher `2400` на панели Xfce и пакеты Miracast/порталов/GStreamer;
+- **Onboard**: автозапуск свёрнутой клавиатуры, gschema‑override (`start-minimized=true`, `show-status-icon=true`), сторож `/usr/local/bin/onboard-panel-guard.sh` и пользовательский сервис `onboard-panel-guard.service` (перезапускает Onboard после перезапуска панели Xfce).
 
 ## Что НЕЛЬЗЯ публиковать (только приватная копия)
 
@@ -204,12 +208,14 @@ bash tools/download-release.sh --repo <ваш-ник>/my-pad2-kali --run-id <run
 
 | Параметр | По умолчанию | Смысл |
 | --- | --- | --- |
-| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
+| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
 | `kali_gib` | `180` | Планируемый размер раздела `linux` в ГиБ (меняет будущий GPT, сам планшет не трогает) |
 | `kali_rootfs_size` | `16G` | Размер файла `rootfs.img` (на первом запуске Kali расширяется до всего раздела `linux`) |
 | `build_camera` | `false` | Сборка стека камер (требует отдельные per‑unit OTA‑blob’ы; по умолчанию выкл.) |
 | `publish_release` | `true` | Положить результаты в релиз `pad2-artifacts` вашей приватной копии |
 | `kali_mirror` | `https://kali.download/kali` | Зеркало или снимок Kali (URL); можно указать свой snapshot‑репозиторий |
+
+Перед сборкой rootfs workflow отдельным шагом собирает пропатченный `gnome-network-displays` в контейнере `kalilinux/kali-rolling` (`scripts/build-pad2-miracast.sh`), а `scripts/stage-kali-rootfs-assets.sh` раскладывает хук и ассеты в `pad2-os`. Затем проверяется, что в `rootfs.img` действительно лежат конфиг тачпада, Miracast‑бинарник/обёртка/polkit‑правило и файлы Onboard.
 
 Первый запуск занимает **~1–1,5 часа** (ядро ~45–50 минут, потом rootfs и упаковка), повторные — быстрее благодаря кэшу ядра. После успешного завершения:
 
@@ -277,7 +283,8 @@ xz -d out/esp-native-dbg.img.xz        # получится out/esp-native-dbg.i
 
 - Все workflow закреплены на одном проверенном коммите `conasg/pad2-os` — `a708a8d14ac324f2520cc2a8421ded1690f2dea0`; ядро берётся из pinned‑коммита в `pad2-os/kernel.lock`.
 - `pad2-kali-build` и `pad2-kali-all` принимают параметр `kali_mirror` (по умолчанию `https://kali.download/kali`): можно указать зеркало или снимок Kali. Официальный `snapshot.kali.org` на момент проверки не резолвится (нет A/AAAA‑записи), поэтому по умолчанию используется `kali.download`; если у вас есть доступный снимок Kali — подставьте его URL.
-- Ключ кэша ядра общий у `pad2-kali-build` и `pad2-kali-native-esp` (`caihong-kernel-v6-…`, включает `kernel.lock`, `build-kernel.sh`, `config/usb-dongles.fragment` и `scripts/patch-kernel-logs.py`) — ядро собирается один раз, а не дважды.
+- Ключ кэша ядра общий у `pad2-kali-build` и `pad2-kali-native-esp` (`caihong-kernel-v7-…`, включает `kernel.lock`, `build-kernel.sh`, `config/usb-dongles.fragment`, `scripts/patch-kernel-logs.py` и `scripts/patch-pogo-touchpad.py`) — ядро собирается один раз, а не дважды.
+- Исходник пропатченного `gnome-network-displays` (0.99.0) скачивается в `scripts/build-pad2-miracast.sh` с зеркала Kali и проверяется по sha256; сам бинарник — артефакт сборки и в публичный репозиторий не коммитится.
 - UEFI Shelf кэшируется отдельно (`caihong-uefi-shelf-…`, ~6–7 минут экономии на повторных запусках).
 - Для полной побайтовой воспроизводимости `rootfs.img` также нужен доступ к снимку пакетов `kali-rolling` и фиксированный digest базового образа `kalilinux/kali-rolling`.
 
