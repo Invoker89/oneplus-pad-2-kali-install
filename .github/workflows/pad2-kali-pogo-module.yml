@@ -60,28 +60,50 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: pad2-os/out/kernel
-          key: caihong-kernel-v7-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py') }}
+          key: caihong-kernel-v8-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py') }}
+          restore-keys: |
+            caihong-kernel-v7-
 
-      - name: Build kernel and in-tree modules
+      - name: Build kernel or fast-rebuild oneplus-pogo-kbd from cached artifacts
         if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          KERNEL_DIR="$GITHUB_WORKSPACE/pad2-linux" \
-            bash pad2-os/scripts/build/build-kernel.sh "$GITHUB_WORKSPACE/pad2-os/out/kernel"
-          test -s pad2-os/out/kernel/Image
-          test -d pad2-os/out/kernel/modroot/lib/modules
+          rm -f pad2-os/out/kernel/oneplus-pogo-kbd.ko
+          if [ -s pad2-os/out/kernel/Image ] && [ -s pad2-os/out/kernel/Module.symvers ] && [ -s pad2-os/out/kernel/config ]; then
+            echo "Restored cached kernel artifacts; rebuilding only oneplus-pogo-kbd module"
+            BUILD_DIR="$RUNNER_TEMP/pad2-kbuild"
+            rm -rf "$BUILD_DIR"
+            mkdir -p "$BUILD_DIR"
+            cp pad2-os/out/kernel/config "$BUILD_DIR/.config"
+            cp pad2-os/out/kernel/Module.symvers "$BUILD_DIR/Module.symvers"
+            kmake=(make -C "$GITHUB_WORKSPACE/pad2-linux" O="$BUILD_DIR" ARCH=arm64 LLVM=1 LOCALVERSION=-caihong)
+            "${kmake[@]}" olddefconfig
+            "${kmake[@]}" -j"$(nproc)" modules_prepare
+            "${kmake[@]}" -j"$(nproc)" M=drivers/input/misc modules
+            mod="$BUILD_DIR/drivers/input/misc/oneplus-pogo-kbd.ko"
+            test -s "$mod"
+            cp "$mod" pad2-os/out/kernel/oneplus-pogo-kbd.ko
+          else
+            echo "No cached kernel build; building full kernel"
+            KERNEL_DIR="$GITHUB_WORKSPACE/pad2-linux" \
+              bash pad2-os/scripts/build/build-kernel.sh "$GITHUB_WORKSPACE/pad2-os/out/kernel"
+            test -s pad2-os/out/kernel/Image
+            test -d pad2-os/out/kernel/modroot/lib/modules
+          fi
 
       - name: Prepare uncompressed oneplus-pogo-kbd.ko artifact
         run: |
           set -euo pipefail
-          mod=$(find pad2-os/out/kernel/modroot/lib/modules -name 'oneplus-pogo-kbd.ko*' -type f | head -1)
-          test -n "$mod"
-          echo "found $mod"
-          case "$mod" in
-            *.zst) zstd -d -q -f "$mod" -o pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
-            *.xz)  xz -dc "$mod" > pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
-            *)     cp "$mod" pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
-          esac
+          if [ ! -s pad2-os/out/kernel/oneplus-pogo-kbd.ko ]; then
+            mod=$(find pad2-os/out/kernel/modroot/lib/modules -name 'oneplus-pogo-kbd.ko*' -type f | head -1)
+            test -n "$mod"
+            echo "found $mod"
+            case "$mod" in
+              *.zst) zstd -d -q -f "$mod" -o pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
+              *.xz)  xz -dc "$mod" > pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
+              *)     cp "$mod" pad2-os/out/kernel/oneplus-pogo-kbd.ko ;;
+            esac
+          fi
           test -s pad2-os/out/kernel/oneplus-pogo-kbd.ko
           modinfo pad2-os/out/kernel/oneplus-pogo-kbd.ko | head -10 || true
           sha256sum pad2-os/out/kernel/oneplus-pogo-kbd.ko
