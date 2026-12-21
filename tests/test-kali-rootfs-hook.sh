@@ -54,6 +54,13 @@ X="$R/home/kali/.config/xfce4/xfconf/xfce-perchannel-xml/keyboard-layout.xml"
 expect "xfce keyboard-layout xml" test -s "$X"
 expect "xfce keyboard-layout XkbLayout" grep -Fq 'value="us,ru"' "$X"
 expect "xfce keyboard-layout XkbOptions" grep -Fq 'value="grp:alt_shift_toggle"' "$X"
+TP="$R/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf"
+expect "synaptics touchpad config exists" test -s "$TP"
+expect "synaptics driver selected" grep -Fq 'Driver "synaptics"' "$TP"
+expect "synaptics bottom-right corner right click" grep -Fq 'Option "RBCornerButton" "3"' "$TP"
+expect "synaptics two/three finger taps disabled" grep -Fq 'Option "TapButton2" "0"' "$TP"
+expect "synaptics two-finger scroll enabled" grep -Fq 'Option "VertTwoFingerScroll" "1"' "$TP"
+expect "synaptics pointer speed tuned" grep -Fq 'Option "AccelFactor" "0.07"' "$TP"
 
 if [ "$fail" -ne 0 ]; then
   echo "rootfs hook test: FAILED"

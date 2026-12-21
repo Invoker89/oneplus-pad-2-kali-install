@@ -24,9 +24,9 @@ on:
         required: false
         default: ""
       kali_packages:
-        description: "Пакеты Kali (по умолчанию kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin)"
+        description: "Пакеты Kali (по умолчанию kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics)"
         required: false
-        default: "kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin"
+        default: "kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics"
       kali_gib:
         description: "Планируемый размер раздела linux в ГиБ (по умолчанию 180)"
         required: false

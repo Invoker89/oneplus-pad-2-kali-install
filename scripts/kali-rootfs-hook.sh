@@ -159,4 +159,40 @@ EOF
 chmod 644 "$xdir/keyboard-layout.xml"
 chown -R "$uid:$gid" "$R/home/$USER_NAME/.config"
 
-echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru"
+# 6) Original OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad, KA026_A_1.5.2):
+#    use the synaptics Xorg driver for laptop-style touchpad behaviour:
+#    one-finger tap = left click, bottom-right corner tap = right click,
+#    two-finger drag = scroll, two/three-finger taps disabled.
+install -d -m 755 "$R/etc/X11/xorg.conf.d"
+cat > "$R/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf" <<'EOF'
+# OnePlus Pad 2 Smart Keyboard Touchpad (OPK2402, pogo pins).
+# Laptop-style: one-finger tap = left click, bottom-right corner tap = right
+# click, two-finger drag = scroll, two/three-finger taps disabled.
+Section "InputClass"
+    Identifier "OnePlus Pad 2 Smart Keyboard Touchpad"
+    MatchIsTouchpad "on"
+    MatchProduct "OnePlus Pad Smart Keyboard Touchpad"
+    Driver "synaptics"
+    Option "ClickPad" "1"
+    Option "TapButton1" "1"
+    Option "TapButton2" "0"
+    Option "TapButton3" "0"
+    Option "RBCornerButton" "3"
+    Option "RTCornerButton" "0"
+    Option "LBCornerButton" "0"
+    Option "LTCornerButton" "0"
+    Option "VertTwoFingerScroll" "1"
+    Option "HorizTwoFingerScroll" "1"
+    Option "VertEdgeScroll" "0"
+    Option "HorizEdgeScroll" "0"
+    Option "TapAndDragGesture" "1"
+    Option "PalmDetect" "0"
+    Option "SoftButtonAreas" "50% 0 82% 0 0 0 0 0"
+    Option "MinSpeed" "1.1"
+    Option "MaxSpeed" "1.95"
+    Option "AccelFactor" "0.07"
+EndSection
+EOF
+chmod 644 "$R/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf"
+
+echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics"

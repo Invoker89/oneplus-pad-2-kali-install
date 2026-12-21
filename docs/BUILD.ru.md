@@ -204,7 +204,7 @@ bash tools/download-release.sh --repo <ваш-ник>/my-pad2-kali --run-id <run
 
 | Параметр | По умолчанию | Смысл |
 | --- | --- | --- |
-| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
+| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
 | `kali_gib` | `180` | Планируемый размер раздела `linux` в ГиБ (меняет будущий GPT, сам планшет не трогает) |
 | `kali_rootfs_size` | `16G` | Размер файла `rootfs.img` (на первом запуске Kali расширяется до всего раздела `linux`) |
 | `build_camera` | `false` | Сборка стека камер (требует отдельные per‑unit OTA‑blob’ы; по умолчанию выкл.) |

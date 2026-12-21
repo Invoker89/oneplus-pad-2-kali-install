@@ -29,6 +29,7 @@ This repository contains **everything in one place**: the guide, GitHub Actions 
 - Native Kali Linux on a dedicated `linux` partition; Android (OxygenOS) stays on its own partitions.
 - On power-on the **Shelf** menu appears: **Kali** (default) or **Android**, waiting 15 seconds.
 - Working: display and touch, Wi-Fi 7 (5 GHz), Bluetooth, audio, sensors, USB-C PD charging, USB Wi-Fi dongles (Realtek 8192EU / 8812AU / 8821AU; the 8821AU combo also has working Bluetooth).
+- Original OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard, touchpad pointer, one-finger tap = left click, bottom-right corner tap = right click, two-finger scroll; two/three-finger taps are disabled. Firmware KA026_A_1.5.2 is supported by scripts/patch-pogo-touchpad.py; the synaptics Xorg config is baked into the image.
 - Pad 2 settings are baked into `rootfs.img`: 40 % brightness at boot, stable dongle names (`wlanac`, `wlanac2`, `wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode, Wi-Fi powersave off, `us,ru` keyboard layout with Alt+Shift toggle.
 
 ## What you need

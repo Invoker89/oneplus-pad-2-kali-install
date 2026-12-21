@@ -29,6 +29,7 @@
 - अलग `linux` पार्टीशन पर नेटिव Kali Linux; Android (OxygenOS) अपने पार्टीशन पर वैसा ही रहता है।
 - चालू करने पर **Shelf** मेन्यू दिखता है: **Kali** (डिफ़ॉल्ट) या **Android**, 15 सेकंड इंतज़ार करता है।
 - काम करते हैं: डिस्प्ले और टच, Wi-Fi 7 (5 GHz), Bluetooth, ऑडियो, सेंसर, USB-C PD चार्जिंग, USB Wi-Fi डोंगल (Realtek 8192EU / 8812AU / 8821AU; 8821AU कॉम्बो में Bluetooth भी काम करता है)।
+- OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard aur touchpad dono kaam karte hain; ek ungli ka tap = left click, bottom-right corner tap = right click, do ungliyon se scroll; two/three-finger tap disabled hain (firmware KA026_A_1.5.2 patch + synaptics config image me baked).
 - Pad 2 की सेटिंग्स `rootfs.img` में पहले से शामिल हैं: बूट पर 40 % ब्राइटनेस, डोंगल के स्थिर नाम (`wlanac`, `wlanac2`, `wlanusb`, बिल्ट-इन `wlan0`), rtw88 USB2 मोड, Wi-Fi powersave बंद, `us,ru` कीबोर्ड लेआउट और Alt+Shift स्विचिंग।
 
 ## आपको क्या चाहिए
