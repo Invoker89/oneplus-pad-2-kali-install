@@ -80,8 +80,9 @@ jobs:
             "${kmake[@]}" olddefconfig
             "${kmake[@]}" -j"$(nproc)" modules_prepare
             "${kmake[@]}" -j"$(nproc)" M=drivers/input/misc modules
-            mod="$BUILD_DIR/drivers/input/misc/oneplus-pogo-kbd.ko"
-            test -s "$mod"
+            mod=$(find "$BUILD_DIR" "$GITHUB_WORKSPACE/pad2-linux/drivers/input/misc" -maxdepth 4 -name 'oneplus-pogo-kbd.ko' -type f 2>/dev/null | head -1)
+            echo "built module: ${mod:-NOT FOUND}"
+            test -n "$mod"
             cp "$mod" pad2-os/out/kernel/oneplus-pogo-kbd.ko
           else
             echo "No cached kernel build; building full kernel"
