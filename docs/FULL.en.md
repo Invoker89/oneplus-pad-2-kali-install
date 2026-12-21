@@ -241,7 +241,7 @@ Conclusions:
 
 ## Miracast: casting to a TV
 
-The image includes screen casting to a TV/Miracast sink (tested with a `UniMirrorLite-…` TV dongle):
+The image includes screen casting to a TV/Miracast sink (tested with a generic Miracast TV dongle):
 
 - the desktop has a **"Cast to TV (Miracast)"** shortcut and the top Xfce panel has a monitor icon (launcher `2400`); both run `/usr/local/bin/pad2-miracast`;
 - the wrapper starts the patched `/opt/pad2-miracast/bin/gnome-network-displays` with the maximum tested defaults: `PAD2_WFD_RES=1920x1080@30`, `PAD2_WFD_BITRATE=4096` (kbit/s);
