@@ -166,7 +166,7 @@ Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) k
   sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
   scp /tmp/kali-home-*.tar.gz /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
   ```
-  (drop directories that do not exist in `/etc`; the point is to keep your own changes).
+  (drop directories that do not exist in `/etc`; the point is to keep your own changes). The helper `sudo bash tools/backup-kali-userdata.sh` creates the same two archives with SHA256SUMS.
 
 - **Resetting Kali to a clean state:** flash a clean `rootfs.img` into the `linux` partition (`fastboot flash linux rootfs.img`) — Android and ESP are not touched; after boot run `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` is not needed for a Kali reset (it wipes Android data). If the new image does not suit you, flash the old `rootfs.img` back (and the old ESP if needed). Details are in [docs/FULL.en.md](docs/FULL.en.md).
 

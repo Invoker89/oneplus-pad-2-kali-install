@@ -48,6 +48,7 @@ Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──►
 | `tools/prepare-inputs.sh` | Локальный помощник для ручного пути: проверяет бэкап/blob’ы/SSH‑ключ, пакует `pad2-blobs.tar` и печатает (или с `--upload` выполняет) команды `gh release` |
 | `tools/download-release.sh`, `tools/download-release.ps1` | Скачивают файлы из релиза `pad2-artifacts` (и при `--run-id`/`-RunId` `rootfs.img`), сверяют sha256 и распаковывают `esp-native-dbg.img` |
 | `tools/post-install-check.sh` | Проверка планшета после установки (яркость, udev, USB2, powersave, раскладка, тачпад, Miracast, Onboard, dmesg, Wi‑Fi/BT) |
+| `tools/backup-kali-userdata.sh` | Резерв перед переустановкой: `/home/kali` + выбранные каталоги `/etc` в один каталог с `SHA256SUMS` |
 | `tests/` | Офлайн‑тесты (`test-kali-rootfs-hook.sh`, `test-prepare-inputs.sh`), запускаются в CI и не требуют планшета |
 | `config/usb-dongles.fragment` | Фрагмент конфига ядра: встроенные драйверы `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` и др. |
 | `config/firmware/` | Generic‑прошивки из Debian `firmware-realtek` для встроенных драйверов донглов (подробности — в `config/firmware/README.md`) |

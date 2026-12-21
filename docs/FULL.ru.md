@@ -166,7 +166,7 @@ sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz \
 scp /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
 ```
 
-Если в `/etc` на вашем планшете есть дополнительные правки (например, `/etc/pad2-pogo-kbd/` или свои правила udev/NetworkManager), добавьте их в команду `tar` или сохраните весь `/etc` целиком.
+Если в `/etc` на вашем планшете есть дополнительные правки (например, `/etc/pad2-pogo-kbd/` или свои правила udev/NetworkManager), добавьте их в команду `tar` или сохраните весь `/etc` целиком. Готовый помощник: `sudo bash tools/backup-kali-userdata.sh` — складывает `/home/kali` и выбранные каталоги `/etc` в `/tmp/pad2-backup-<дата>/` вместе с `SHA256SUMS`.
 
 `/tmp` очищается при перезагрузке, поэтому копируйте архив на компьютер/флешку до прошивки.
 

@@ -166,7 +166,7 @@ adb shell am force-stop com.oplus.ota
   sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
   scp /tmp/kali-home-*.tar.gz /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
   ```
-  (если каких-то каталогов в `/etc` нет — просто уберите их из команды; главное сохранить свои правки).
+  (если каких-то каталогов в `/etc` нет — просто уберите их из команды; главное сохранить свои правки). Ту же пару архивов с sha256 можно сделать готовым скриптом: `sudo bash tools/backup-kali-userdata.sh`.
 
 - **Сброс Kali к чистому состоянию:** залей чистый `rootfs.img` в раздел `linux` (`fastboot flash linux rootfs.img`) — Android и ESP не трогаются, а после загрузки выполни `sudo resize2fs /dev/disk/by-partlabel/linux`. `fastboot -w` для сброса Kali не нужен (он стирает данные Android). Если новый образ не подошёл — верни старый `rootfs.img` (и при необходимости старый ESP). Подробнее — в [docs/FULL.ru.md](docs/FULL.ru.md).
 

@@ -166,7 +166,7 @@ OxygenOS के सिस्टम अपडेट ऐप में "Download an
   sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz X11/xorg.conf.d systemd/system polkit-1/rules.d 2>/dev/null || true
   scp /tmp/kali-home-*.tar.gz /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
   ```
-  (जो directory `/etc` में नहीं है उसे command से हटा दें; मकसद अपनी changes सुरक्षित रखना है).
+  (जो directory `/etc` में नहीं है उसे command से हटा दें; मकसद अपनी changes सुरक्षित रखना है). वही दो archives `sudo bash tools/backup-kali-userdata.sh` से भी बन जाते हैं.
 
 - **Kali को साफ़ हालत में रीसेट करना:** साफ़ `rootfs.img` को `linux` पार्टीशन में फ़्लैश करें (`fastboot flash linux rootfs.img`) — Android और ESP को छुआ नहीं जाता; बूट के बाद `sudo resize2fs /dev/disk/by-partlabel/linux` चलाएँ। Kali रीसेट के लिए `fastboot -w` की ज़रूरत नहीं (वह Android डेटा मिटाता है)। नया image पसंद न आए तो पुराना `rootfs.img` (और ज़रूरत पर पुराना ESP) वापस फ़्लैश करें। जानकारी [docs/FULL.en.md](docs/FULL.en.md) में है।
 

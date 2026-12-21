@@ -166,7 +166,7 @@ sudo tar -C /etc -czf /tmp/kali-etc-$(date +%F).tar.gz \
 scp /tmp/kali-etc-*.tar.gz <user>@<pc>:/backup/
 ```
 
-If your tablet has other custom files under `/etc` (for example `/etc/pad2-pogo-kbd/` or your own udev/NetworkManager rules), add them to the `tar` command or archive the whole `/etc`.
+If your tablet has other custom files under `/etc` (for example `/etc/pad2-pogo-kbd/` or your own udev/NetworkManager rules), add them to the `tar` command or archive the whole `/etc`. The helper `sudo bash tools/backup-kali-userdata.sh` collects `/home/kali` and the selected `/etc` directories into `/tmp/pad2-backup-<date>/` with `SHA256SUMS`.
 
 `/tmp` is cleared on reboot, so copy the archive to your computer/USB stick before flashing.
 
