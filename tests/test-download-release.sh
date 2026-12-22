@@ -12,10 +12,18 @@ printf 'gpt1\n' > "$T/src/sda-gpt-primary-new.img"
 printf 'gpt2\n' > "$T/src/sda-gpt-backup-new.img"
 printf '{}\n' > "$T/src/esp-layout.json"
 printf 'fake-esp-image\n' | xz -c > "$T/src/esp-native-dbg.img.xz"
-printf 'fake-rootfs-zst-part1' > "$T/src/rootfs.img.zst.part-00"
-printf '%s\n' '-part2' > "$T/src/rootfs.img.zst.part-01"
-printf 'rootfs.img.zst 42 bytes, split into 2 parts\n' > "$T/src/rootfs.img.zst.parts.txt"
-printf '%s  rootfs.img.zst\n' "$(cat "$T/src/rootfs.img.zst.part-00" "$T/src/rootfs.img.zst.part-01" | sha256sum | awk '{print $1}')" > "$T/src/rootfs.img.zst.sha256"
+printf 'fake-rootfs-image\n' > "$T/src/rootfs.raw"
+if command -v zstd >/dev/null 2>&1; then
+  zstd -q -f "$T/src/rootfs.raw" -o "$T/src/rootfs.img.zst.full"
+else
+  cp "$T/src/rootfs.raw" "$T/src/rootfs.img.zst.full"
+fi
+sz=$(stat -c %s "$T/src/rootfs.img.zst.full")
+half=$((sz / 2))
+head -c "$half" "$T/src/rootfs.img.zst.full" > "$T/src/rootfs.img.zst.part-00"
+tail -c +"$((half + 1))" "$T/src/rootfs.img.zst.full" > "$T/src/rootfs.img.zst.part-01"
+printf 'rootfs.img.zst %s bytes, split into 2 parts\n' "$sz" > "$T/src/rootfs.img.zst.parts.txt"
+printf '%s  rootfs.img.zst\n' "$(sha256sum "$T/src/rootfs.img.zst.full" | awk '{print $1}')" > "$T/src/rootfs.img.zst.sha256"
 
 sha() { sha256sum "$1" | awk '{print $1}'; }
 {
@@ -79,7 +87,12 @@ if command -v xz >/dev/null 2>&1; then
 fi
 expect "rootfs parts reassembled" test -s "$T/out/rootfs.img.zst"
 expect "rootfs sha256 verified" grep -Fq '[OK]   rootfs.img.zst' "$T/log.txt"
-expect "reassembled rootfs content matches" grep -Fq 'fake-rootfs-zst-part1-part2' "$T/out/rootfs.img.zst"
+if command -v zstd >/dev/null 2>&1; then
+  expect "rootfs.img decompressed" test -s "$T/out/rootfs.img"
+  expect "rootfs.img content matches" grep -Fq 'fake-rootfs-image' "$T/out/rootfs.img"
+else
+  expect "reassembled rootfs content matches" grep -Fq 'fake-rootfs-image' "$T/out/rootfs.img.zst"
+fi
 
 if [ "$fail" -ne 0 ]; then
   echo "download-release test: FAILED"
