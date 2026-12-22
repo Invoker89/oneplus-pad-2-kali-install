@@ -247,6 +247,8 @@ if [ -d "$R/usr/share/themes/Kali-Dark/xfwm4" ]; then
   if [ -x "$R/usr/bin/mogrify" ]; then
     chroot "$R" sh -c "find /usr/share/themes/Kali-Dark/xfwm4 -maxdepth 1 -name '*.png' -print0 | xargs -0 -r mogrify -resize 200%"
   fi
+  # mogrify may create files with 0600 permissions; xfwm4 runs as the user
+  find "$R/usr/share/themes/Kali-Dark/xfwm4" -maxdepth 1 -name '*.png' -exec chmod 644 {} +
 fi
 install -d -m 755 "$R/etc"
 touch "$R/etc/environment"
@@ -265,5 +267,8 @@ install -m 644 "$ASSETS/50-nm-kali.rules" "$R/etc/polkit-1/rules.d/50-nm-kali.ru
 install -m 644 "$ASSETS/50-nm-wifi-scan-kali.rules" "$R/etc/polkit-1/rules.d/50-nm-wifi-scan-kali.rules"
 
 chown -R "$uid:$gid" "$home"
+
+# 9) NetworkManager must start at boot (Wi-Fi, 5 GHz profiles and Miracast P2P).
+chroot "$R" systemctl enable NetworkManager.service >/dev/null 2>&1 || true
 
 echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale"
