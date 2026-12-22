@@ -18,10 +18,12 @@ install -m 755 "$ROOT_DIR/scripts/kali-rootfs-hook.sh" "$OS/rootfs/kali-rootfs-h
 install -m 755 "$ROOT_DIR/scripts/onboard-panel-guard.sh" "$DEST/onboard-panel-guard.sh"
 install -m 755 "$ROOT_DIR/scripts/pad2-miracast.sh" "$DEST/pad2-miracast"
 
-for f in miracast.desktop 50-nm-kali.rules xfce4-panel.xml onboard.desktop \
+for f in miracast.desktop 50-nm-kali.rules 50-nm-wifi-scan-kali.rules \
          onboard-panel-guard.service 99-pad2-kali.gschema.override; do
   install -m 644 "$ROOT_DIR/config/kali/$f" "$DEST/$f"
 done
+rm -rf "$DEST/home"
+cp -a "$ROOT_DIR/config/kali/home" "$DEST/home"
 
 test -n "$BIN"
 test -s "$BIN"

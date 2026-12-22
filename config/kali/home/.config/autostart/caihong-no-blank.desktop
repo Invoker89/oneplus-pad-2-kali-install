@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=No screen blanking
+Exec=/bin/sh -c "xset s off; xset -dpms; xset s noblank"
+Terminal=false
+X-GNOME-Autostart-enabled=true

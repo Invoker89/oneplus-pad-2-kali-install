@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=XFCE Screensaver
+Exec=/usr/bin/xfce4-screensaver
+Hidden=true
+X-GNOME-Autostart-enabled=false

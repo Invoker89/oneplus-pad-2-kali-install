@@ -1,0 +1,7 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<channel name="xfce4-terminal" version="1.0">
+  <property name="default-size-columns" type="int" value="70"/>
+  <property name="default-size-rows" type="int" value="20"/>
+  <property name="font-name" type="string" value="Monospace 14"/>
+</channel>

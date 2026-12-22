@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth Manager
+Exec=blueman-applet
+Icon=blueman
+Terminal=false
+X-GNOME-Autostart-enabled=true

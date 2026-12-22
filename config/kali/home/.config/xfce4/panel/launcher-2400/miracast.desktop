@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Трансляция на ТВ (Miracast)
+Name[en]=Cast to TV (Miracast)
+Comment=Вывод экрана на телевизор
+Exec=/usr/local/bin/pad2-miracast
+Icon=org.gnome.NetworkDisplays
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;NetworkVideo;

@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-KALI_MMDEBSTRAP = r'''KALI_PACKAGES=${KALI_PACKAGES:-kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire}
+KALI_MMDEBSTRAP = r'''KALI_PACKAGES=${KALI_PACKAGES:-kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xinput,imagemagick}
 KALI_PKGS="$PKGS,$KALI_PACKAGES,kali-archive-keyring"
 KALI_KEYRING=()
 [ -f /usr/share/keyrings/kali-archive-keyring.gpg ] && KALI_KEYRING=(--keyring=/usr/share/keyrings/kali-archive-keyring.gpg)
@@ -74,7 +74,7 @@ def main() -> int:
         outer_text,
         '  -e "SUSPEND=${SUSPEND:-1}" \\\n',
         '  -e "SUSPEND=${SUSPEND:-1}" \\\n'
-        '  -e "KALI_PACKAGES=${KALI_PACKAGES:-kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire}" \\\n'
+        '  -e "KALI_PACKAGES=${KALI_PACKAGES:-kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xinput,imagemagick}" \\\n'
         '  -e "KALI_MIRROR=${KALI_MIRROR:-https://kali.download/kali}" \\\n'
         '  -e "ROOTFS_HOOK=${ROOTFS_HOOK:-}" \\\n',
         f"{outer} KALI_PACKAGES/KALI_MIRROR/ROOTFS_HOOK passthrough",

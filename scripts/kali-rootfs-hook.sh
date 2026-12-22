@@ -21,13 +21,17 @@ R=$1
 SRC=${2:-}
 ASSETS="$SRC/rootfs/kali-assets"
 for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules \
-         xfce4-panel.xml onboard.desktop onboard-panel-guard.service \
+         50-nm-wifi-scan-kali.rules onboard-panel-guard.service \
          99-pad2-kali.gschema.override gnome-network-displays; do
   if [ ! -s "$ASSETS/$f" ]; then
     echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
     exit 1
   fi
 done
+if [ ! -d "$ASSETS/home/.config/xfce4" ]; then
+  echo "kali rootfs hook: missing staged home config: $ASSETS/home" >&2
+  exit 1
+fi
 USER_NAME=${KALI_USER:-kali}
 USER_PASS=${KALI_PASSWORD:-kali}
 
@@ -212,8 +216,10 @@ EndSection
 EOF
 chmod 644 "$R/etc/X11/xorg.conf.d/80-oneplus-pogo-touchpad.conf"
 
-# 7) Onboard on-screen keyboard: start minimized in the systray and keep its
-#    tray icon alive across xfce4-panel restarts with a small user service.
+# 7) Desktop appearance and Onboard: old Pad 2 Xfce config (2x scaling,
+#    DPI 110, panel with launchers, wallpaper, qterminal, autostart),
+#    xfw4m theme PNGs scaled 2x (original kept as Kali-Dark.orig),
+#    QT_SCALE_FACTOR=2, and the Onboard tray guard user service.
 install -d -m 755 "$R/usr/local/bin"
 install -m 755 "$ASSETS/onboard-panel-guard.sh" "$R/usr/local/bin/onboard-panel-guard.sh"
 install -d -m 755 "$R/usr/share/glib-2.0/schemas"
@@ -224,14 +230,27 @@ if [ -x "$R/usr/bin/glib-compile-schemas" ]; then
 fi
 
 home="$R/home/$USER_NAME"
-install -d -m 755 "$home/.config/autostart" \
-  "$home/.config/systemd/user/default.target.wants" \
-  "$home/.config/xfce4/panel/launcher-2400"
-install -m 644 "$ASSETS/onboard.desktop" "$home/.config/autostart/onboard.desktop"
+install -d -m 755 "$home"
+cp -a "$ASSETS/home/." "$home/"
+install -d -m 755 "$home/.config/systemd/user/default.target.wants"
 install -m 644 "$ASSETS/onboard-panel-guard.service" \
   "$home/.config/systemd/user/onboard-panel-guard.service"
 ln -sfn ../onboard-panel-guard.service \
   "$home/.config/systemd/user/default.target.wants/onboard-panel-guard.service"
+
+if [ -d "$R/usr/share/themes/Kali-Dark/xfwm4" ]; then
+  if [ ! -d "$R/usr/share/themes/Kali-Dark.orig" ]; then
+    cp -a "$R/usr/share/themes/Kali-Dark" "$R/usr/share/themes/Kali-Dark.orig"
+  fi
+  rm -rf "$R/usr/share/themes/Kali-Dark/xfwm4"
+  cp -a "$R/usr/share/themes/Kali-Dark.orig/xfwm4" "$R/usr/share/themes/Kali-Dark/xfwm4"
+  if [ -x "$R/usr/bin/mogrify" ]; then
+    chroot "$R" sh -c "find /usr/share/themes/Kali-Dark/xfwm4 -maxdepth 1 -name '*.png' -print0 | xargs -0 -r mogrify -resize 200%"
+  fi
+fi
+install -d -m 755 "$R/etc"
+touch "$R/etc/environment"
+grep -qx 'QT_SCALE_FACTOR=2' "$R/etc/environment" || echo 'QT_SCALE_FACTOR=2' >> "$R/etc/environment"
 
 # 8) Miracast: patched gnome-network-displays (1080p30 / 4096 kbit/s defaults),
 #    launcher, desktop + panel launchers, NetworkManager polkit rule.
@@ -242,12 +261,9 @@ install -m 755 "$ASSETS/gnome-network-displays" \
 install -m 755 "$ASSETS/pad2-miracast" "$R/usr/local/bin/pad2-miracast"
 install -m 644 "$ASSETS/miracast.desktop" "$R/usr/share/applications/miracast.desktop"
 install -m 755 "$ASSETS/miracast.desktop" "$home/Desktop/miracast.desktop"
-install -m 644 "$ASSETS/miracast.desktop" \
-  "$home/.config/xfce4/panel/launcher-2400/miracast.desktop"
-install -m 644 "$ASSETS/xfce4-panel.xml" \
-  "$home/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 install -m 644 "$ASSETS/50-nm-kali.rules" "$R/etc/polkit-1/rules.d/50-nm-kali.rules"
+install -m 644 "$ASSETS/50-nm-wifi-scan-kali.rules" "$R/etc/polkit-1/rules.d/50-nm-wifi-scan-kali.rules"
 
-chown -R "$uid:$gid" "$home/.config" "$home/Desktop"
+chown -R "$uid:$gid" "$home"
 
-echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard"
+echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale"

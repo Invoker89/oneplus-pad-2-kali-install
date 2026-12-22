@@ -136,6 +136,39 @@ else
   bad "onboard package is not installed"
 fi
 
+echo "-- X11 appearance / keyboard --"
+if [ -f /usr/lib/xorg/modules/input/libinput_drv.so ]; then
+  ok "xserver-xorg-input-libinput installed (Smart Keyboard keys work)"
+else
+  bad "libinput X driver missing (keyboard is ignored by Xorg)"
+fi
+xs="/home/$USER_NAME/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml"
+if [ -r "$xs" ] && grep -Fq 'WindowScalingFactor" type="int" value="2"' "$xs" && grep -Fq 'DPI" type="int" value="110"' "$xs"; then
+  ok "Xfce HiDPI config: 2x scaling, DPI 110"
+else
+  note "Xfce HiDPI xsettings.xml not found/configured for $USER_NAME"
+fi
+if has_grep /etc/environment 'QT_SCALE_FACTOR=2'; then
+  ok "/etc/environment: QT_SCALE_FACTOR=2"
+else
+  note "/etc/environment has no QT_SCALE_FACTOR=2"
+fi
+if [ -d /usr/share/themes/Kali-Dark.orig ] && [ -f /usr/share/themes/Kali-Dark/xfwm4/close-active.png ]; then
+  dims=$(identify -format '%wx%h' /usr/share/themes/Kali-Dark/xfwm4/close-active.png 2>/dev/null || true)
+  if [ "$dims" = "40x40" ]; then
+    ok "Kali-Dark xfwm4 buttons scaled to 40x40 (original in Kali-Dark.orig)"
+  else
+    note "Kali-Dark xfwm4 close button is ${dims:-unknown}, expected 40x40"
+  fi
+else
+  note "Kali-Dark.orig / scaled xfwm4 theme not found"
+fi
+if has_grep /etc/polkit-1/rules.d/50-nm-wifi-scan-kali.rules 'org.freedesktop.NetworkManager.wifi.scan'; then
+  ok "polkit wifi scan rule present"
+else
+  note "missing /etc/polkit-1/rules.d/50-nm-wifi-scan-kali.rules"
+fi
+
 echo "-- boot log noise --"
 dmesg_out=$(dmesg 2>/dev/null || true)
 if [ -z "$dmesg_out" ]; then
