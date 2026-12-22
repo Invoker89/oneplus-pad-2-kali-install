@@ -41,12 +41,12 @@ Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──►
 | `.github/workflows/pad2-kali-native-esp.yml` | Главная ESP для меню Shelf: ядро с USB‑донглами, патч панели, initramfs, `esp-native-dbg.img.xz` (также вызывается из `pad2-kali-all`/`from-scratch`) |
 | `.github/workflows/pad2-kali-blobs-prepare.yml` | Автосборка `pad2-blobs.tar` и GPT‑дампов из ваших `pad2-backup.tar` и OTA (через upstream `extract-blobs.sh`); есть `ota_md5`, `cleanup_inputs` |
 | `.github/workflows/pad2-kali-layout.yml` | Опционально: пересборка GPT + макета ESP под другой размер `linux` |
-| `.github/workflows/pad2-kali-publish-rootfs.yml` | Опционально: выкладка `rootfs.img.zst` частями в релиз (удобно скачивать) |
+| `.github/workflows/pad2-kali-publish-rootfs.yml` | Опционально: повторная выкладка `rootfs.img.zst` из артефакта частями в релиз (обычно `pad2-kali-build` уже публикует части напрямую) |
 | `.github/workflows/pad2-kali-ci.yml` | CI: actionlint, shellcheck/py_compile, тесты и защита от per‑unit файлов |
 | `scripts/kali-rootfs-hook.sh` | Создаёт пользователя `kali` и **запекает в rootfs** наши настройки Pad 2 (см. ниже); ассеты для него готовит `scripts/stage-kali-rootfs-assets.sh` |
 | `scripts/` | Патчи (`patch-nt36532.py`, `patch-kernel-logs.py`, `patch-debug-init.py`, `patch-pogo-touchpad.py`, `patch-gnome-network-displays.py`), сборка пропатченного Miracast‑бинарника (`build-pad2-miracast.sh`), обёртка `pad2-miracast.sh`, сторож Onboard (`onboard-panel-guard.sh`), сборка модуля панели, `make-pad2-blobs.sh`, `provision-esp-native.sh`, `make-splash.py` и др. |
 | `tools/prepare-inputs.sh` | Локальный помощник для ручного пути: проверяет бэкап/blob’ы/SSH‑ключ, пакует `pad2-blobs.tar` и печатает (или с `--upload` выполняет) команды `gh release` |
-| `tools/download-release.sh`, `tools/download-release.ps1` | Скачивают файлы из релиза `pad2-artifacts` (и при `--run-id`/`-RunId` `rootfs.img`), сверяют sha256 и распаковывают `esp-native-dbg.img` |
+| `tools/download-release.sh`, `tools/download-release.ps1` | Скачивают файлы из релиза `pad2-artifacts`, сверяют sha256, склеивают `rootfs.img.zst.part-*` в `rootfs.img` и распаковывают `esp-native-dbg.img`; `--run-id`/`-RunId` — только для старых релизов без частей rootfs |
 | `tools/post-install-check.sh` | Проверка планшета после установки (яркость, udev, USB2, powersave, раскладка, тачпад, Miracast, Onboard, dmesg, Wi‑Fi/BT) |
 | `tools/backup-kali-userdata.sh` | Резерв перед переустановкой: `/home/kali` + выбранные каталоги `/etc` в один каталог с `SHA256SUMS` |
 | `tests/` | Офлайн‑тесты (`test-kali-rootfs-hook.sh`, `test-prepare-inputs.sh`), запускаются в CI и не требуют планшета |

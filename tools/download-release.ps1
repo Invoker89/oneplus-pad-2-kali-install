@@ -4,8 +4,9 @@
 # Usage:
 #   .\tools\download-release.ps1 -Repo <owner>/<private-repo> [-Tag pad2-artifacts] [-Out ./pad2-files] [-RunId <id>]
 #
-# -RunId also downloads the pad2-kali-build artifact and decompresses
-# rootfs.img.zst into rootfs.img (requires zstd).
+# The release's split rootfs (rootfs.img.zst.part-*) is downloaded, verified,
+# reassembled and (if zstd is installed) decompressed to rootfs.img.
+# -RunId is a fallback for older releases without rootfs parts.
 param(
     [Parameter(Mandatory = $true)][string]$Repo,
     [string]$Tag = "pad2-artifacts",
@@ -31,7 +32,10 @@ Write-Host "== downloading release $Tag from $Repo =="
     --pattern "esp-native-dbg.img.xz" `
     --pattern "esp-layout.json" `
     --pattern "SHA256SUMS" `
-    --pattern "SHA256SUMS.native"
+    --pattern "SHA256SUMS.native" `
+    --pattern "rootfs.img.zst.part-*" `
+    --pattern "rootfs.img.zst.parts.txt" `
+    --pattern "rootfs.img.zst.sha256"
 if ($LASTEXITCODE -ne 0) { Fail "failed to download files from release $Tag of $Repo (does it exist? are files uploaded?)" }
 
 function Verify-Manifest([string]$manifestPath) {
@@ -69,7 +73,34 @@ if (Test-Path -LiteralPath $xzs) {
     }
 }
 
-if ($RunId -ne "") {
+$partFiles = @(Get-ChildItem -LiteralPath $Out -Filter "rootfs.img.zst.part-*" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+$haveRootfsParts = $partFiles.Count -gt 0
+if ($haveRootfsParts) {
+    Write-Host "== verifying and reassembling rootfs parts =="
+    if (-not (Test-Path -LiteralPath (Join-Path $Out "rootfs.img.zst.sha256"))) { Fail "rootfs.img.zst.sha256 not found" }
+    $zstOut = Join-Path $Out "rootfs.img.zst"
+    $outFs = [System.IO.File]::Create($zstOut)
+    try {
+        foreach ($part in $partFiles) {
+            $inFs = [System.IO.File]::OpenRead($part.FullName)
+            try { $inFs.CopyTo($outFs) } finally { $inFs.Dispose() }
+        }
+    } finally { $outFs.Dispose() }
+    $expected = ((Get-Content -LiteralPath (Join-Path $Out "rootfs.img.zst.sha256") -TotalCount 1) -split "\s+")[0].ToLower()
+    $got = (Get-FileHash -LiteralPath $zstOut -Algorithm SHA256).Hash.ToLower()
+    if ($got -ne $expected) { Fail "rootfs.img.zst: sha256 mismatch" }
+    Write-Host "  [OK]   rootfs.img.zst"
+    $rootfs = Join-Path $Out "rootfs.img"
+    if (Get-Command zstd -ErrorAction SilentlyContinue) {
+        & zstd -d -f $zstOut -o $rootfs
+        if ($LASTEXITCODE -ne 0) { Fail "zstd failed to decompress rootfs.img.zst" }
+        Write-Host "== decompressed: $rootfs =="
+    } else {
+        Write-Warning "zstd not found - decompress manually: zstd -d $zstOut -o $rootfs"
+    }
+}
+
+if ($RunId -ne "" -and -not $haveRootfsParts) {
     if (-not (Get-Command zstd -ErrorAction SilentlyContinue)) { Fail "zstd is required for -RunId" }
     $artifactDir = Join-Path $Out "artifact"
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $artifactDir

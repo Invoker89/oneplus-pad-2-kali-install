@@ -93,10 +93,10 @@ All build files and scripts are already inside the copy — you do not need to d
 3. This workflow runs the whole chain: `pad2-kali-blobs-prepare` (builds `pad2-blobs.tar` and extracts GPT dumps) → `pad2-kali-build` (rootfs, Shelf, GPT) → `pad2-kali-native-esp` (ESP). The first run takes ~1–1.5 hours, later runs are faster (the kernel cache is shared). You can close the tab and come back later.
 4. When the green check appears, download the files **with one command** (downloads and verifies sha256):
    ```bash
-   bash tools/download-release.sh --repo <your-name>/my-pad2-kali --run-id <run id>
+   bash tools/download-release.sh --repo <your-name>/my-pad2-kali
    ```
    Or manually (verify sha256 against `SHA256SUMS` / `SHA256SUMS.native`):
-   - **`rootfs.img`** — from artifact `pad2-kali-arm64-<run>` (decompress `rootfs.img.zst`: `zstd -d rootfs.img.zst -o rootfs.img`);
+   - **`rootfs.img`** — split `rootfs.img.zst.part-*` from the `pad2-artifacts` release (reassembled and verified automatically; manually: `cat rootfs.img.zst.part-* > rootfs.img.zst && zstd -d rootfs.img.zst -o rootfs.img`);
    - **`esp-native-dbg.img`** — from the `pad2-artifacts` release (decompress `esp-native-dbg.img.xz`: `xz -d esp-native-dbg.img.xz`);
    - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — from the `pad2-artifacts` release.
 

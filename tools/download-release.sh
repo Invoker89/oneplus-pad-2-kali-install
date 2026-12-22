@@ -7,8 +7,12 @@
 #   tools/download-release.sh --repo <owner>/<private-repo> [--tag pad2-artifacts] \
 #       [--out DIR] [--run-id RUN_ID]
 #
-#   --run-id RUN_ID   also download the pad2-kali-build artifact of that run and
-#                     decompress rootfs.img.zst into rootfs.img (needs zstd).
+#   --run-id RUN_ID   fallback: if the release has no rootfs parts (older
+#                     releases), download the pad2-kali-build artifact of that
+#                     run and decompress rootfs.img.zst into rootfs.img.
+#
+# The release's split rootfs (rootfs.img.zst.part-*) is downloaded, verified,
+# reassembled and (if zstd is installed) decompressed to rootfs.img.
 set -euo pipefail
 
 REPO="${REPO:-}"
@@ -46,7 +50,10 @@ if ! gh release download "$TAG" --repo "$REPO" --dir "$OUT" --clobber \
   --pattern 'esp-native-dbg.img.xz' \
   --pattern 'esp-layout.json' \
   --pattern 'SHA256SUMS' \
-  --pattern 'SHA256SUMS.native'; then
+  --pattern 'SHA256SUMS.native' \
+  --pattern 'rootfs.img.zst.part-*' \
+  --pattern 'rootfs.img.zst.parts.txt' \
+  --pattern 'rootfs.img.zst.sha256'; then
   die "не удалось скачать файлы из релиза $TAG репозитория $REPO (он существует? файлы загружены?)"
 fi
 
@@ -84,7 +91,28 @@ if [ -f "$OUT/esp-native-dbg.img.xz" ]; then
   fi
 fi
 
-if [ -n "$RUN_ID" ]; then
+have_rootfs_parts=0
+if ls "$OUT"/rootfs.img.zst.part-* >/dev/null 2>&1; then
+  have_rootfs_parts=1
+  echo "== verifying and reassembling rootfs parts =="
+  [ -s "$OUT/rootfs.img.zst.parts.txt" ] || die "не найден rootfs.img.zst.parts.txt"
+  cat "$OUT"/rootfs.img.zst.part-* > "$OUT/rootfs.img.zst"
+  expected=$(awk '{print $1}' "$OUT/rootfs.img.zst.sha256")
+  got=$(sha256sum "$OUT/rootfs.img.zst" | awk '{print $1}')
+  if [ "$got" != "$expected" ]; then
+    die "sha256 rootfs.img.zst не совпадает с rootfs.img.zst.sha256"
+  fi
+  echo "  [OK]   rootfs.img.zst (sha256 $got)"
+  if command -v zstd >/dev/null 2>&1; then
+    zstd -d -f "$OUT/rootfs.img.zst" -o "$OUT/rootfs.img"
+    echo "== decompressed: $OUT/rootfs.img =="
+    ls -lh "$OUT/rootfs.img"
+  else
+    echo "WARN: zstd не найден — распакуйте вручную: zstd -d $OUT/rootfs.img.zst -o $OUT/rootfs.img"
+  fi
+fi
+
+if [ -n "$RUN_ID" ] && [ "$have_rootfs_parts" = 0 ]; then
   command -v zstd >/dev/null 2>&1 || die "для --run-id нужна команда zstd"
   echo "== downloading build artifact pad2-kali-arm64-$RUN_ID =="
   rm -rf "$OUT/artifact"

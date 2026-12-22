@@ -93,10 +93,10 @@ split -b 1900M -d -a 2 pad2-backup.tar pad2-backup.tar.part-
 3. यह workflow पूरी चेन चलाता है: `pad2-kali-blobs-prepare` (blobs और GPT डंप बनाता है) → `pad2-kali-build` (rootfs, Shelf, GPT) → `pad2-kali-native-esp` (ESP)। पहली बार ~1–1.5 घंटे, बाद के रन तेज़ (कर्नेल कैश साझा है)। टैब बंद करके बाद में लौट सकते हैं।
 4. हरा टिक दिखने पर फ़ाइलें **एक कमांड से** डाउनलोड करें (डाउनलोड + sha256 जाँच):
    ```bash
-   bash tools/download-release.sh --repo <your-name>/my-pad2-kali --run-id <run id>
+   bash tools/download-release.sh --repo <your-name>/my-pad2-kali
    ```
    या मैन्युअली (`SHA256SUMS` / `SHA256SUMS.native` से sha256 जाँचें):
-   - **`rootfs.img`** — `pad2-kali-arm64-<run>` आर्टिफ़ैक्ट से (`rootfs.img.zst` खोलें: `zstd -d rootfs.img.zst -o rootfs.img`);
+   - **`rootfs.img`** — `pad2-artifacts` रिलीज़ से `rootfs.img.zst.part-*` हिस्से (अपने आप जुड़ते और verify होते हैं; मैन्युअली: `cat rootfs.img.zst.part-* > rootfs.img.zst && zstd -d rootfs.img.zst -o rootfs.img`);
    - **`esp-native-dbg.img`** — `pad2-artifacts` रिलीज़ से (`esp-native-dbg.img.xz` खोलें: `xz -d esp-native-dbg.img.xz`);
    - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — `pad2-artifacts` रिलीज़ से।
 

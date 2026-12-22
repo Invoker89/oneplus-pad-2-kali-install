@@ -12,6 +12,10 @@ printf 'gpt1\n' > "$T/src/sda-gpt-primary-new.img"
 printf 'gpt2\n' > "$T/src/sda-gpt-backup-new.img"
 printf '{}\n' > "$T/src/esp-layout.json"
 printf 'fake-esp-image\n' | xz -c > "$T/src/esp-native-dbg.img.xz"
+printf 'fake-rootfs-zst-part1' > "$T/src/rootfs.img.zst.part-00"
+printf '%s\n' '-part2' > "$T/src/rootfs.img.zst.part-01"
+printf 'rootfs.img.zst 42 bytes, split into 2 parts\n' > "$T/src/rootfs.img.zst.parts.txt"
+printf '%s  rootfs.img.zst\n' "$(cat "$T/src/rootfs.img.zst.part-00" "$T/src/rootfs.img.zst.part-01" | sha256sum | awk '{print $1}')" > "$T/src/rootfs.img.zst.sha256"
 
 sha() { sha256sum "$1" | awk '{print $1}'; }
 {
@@ -73,6 +77,9 @@ expect "native manifest verified" grep -Fq '[OK]   esp-native-dbg.img.xz' "$T/lo
 if command -v xz >/dev/null 2>&1; then
   expect "esp-native-dbg.img.xz decompressed" test -s "$T/out/esp-native-dbg.img"
 fi
+expect "rootfs parts reassembled" test -s "$T/out/rootfs.img.zst"
+expect "rootfs sha256 verified" grep -Fq '[OK]   rootfs.img.zst' "$T/log.txt"
+expect "reassembled rootfs content matches" grep -Fq 'fake-rootfs-zst-part1-part2' "$T/out/rootfs.img.zst"
 
 if [ "$fail" -ne 0 ]; then
   echo "download-release test: FAILED"

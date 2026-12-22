@@ -93,10 +93,10 @@ split -b 1900M -d -a 2 pad2-backup.tar pad2-backup.tar.part-
 3. Этот workflow сам выполнит всё по цепочке: `pad2-kali-blobs-prepare` (соберёт `pad2-blobs.tar` и GPT‑дампы) → `pad2-kali-build` (rootfs, Shelf, GPT) → `pad2-kali-native-esp` (ESP). Первый запуск идёт ~1–1,5 часа, потом быстрее (кэш ядра общий). Можно закрыть вкладку и вернуться позже.
 4. Когда появится зелёная галочка, скачай файлы **одной командой** (сама скачает и проверит sha256):
    ```bash
-   bash tools/download-release.sh --repo <твой-ник>/my-pad2-kali --run-id <номер запуска>
+   bash tools/download-release.sh --repo <твой-ник>/my-pad2-kali
    ```
    Или вручную (сверяя sha256 по `SHA256SUMS` / `SHA256SUMS.native`):
-   - **`rootfs.img`** — из артефакта `pad2-kali-arm64-<номер>` (распакуй `rootfs.img.zst`: `zstd -d rootfs.img.zst -o rootfs.img`);
+   - **`rootfs.img`** — части `rootfs.img.zst.part-*` из релиза `pad2-artifacts` (склеиваются и проверяются автоматически; вручную: `cat rootfs.img.zst.part-* > rootfs.img.zst && zstd -d rootfs.img.zst -o rootfs.img`);
    - **`esp-native-dbg.img`** — из релиза `pad2-artifacts` (распакуй `esp-native-dbg.img.xz`: `xz -d esp-native-dbg.img.xz`);
    - **`pad2-uefi-shelf-avb.img`**, **`sda-gpt-primary-new.img`**, **`sda-gpt-backup-new.img`** — из релиза `pad2-artifacts`.
 
