@@ -412,6 +412,9 @@ jobs:
           ls -lh pad2-os/out/rootfs/rootfs.img* pad2-os/out/boot/esp.img
 
       - name: Upload build artifacts (not a flash approval)
+        # GitHub artifact storage quota can be full; the release assets below
+        # are the primary output and must still be published in that case.
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pad2-kali-arm64-${{ github.run_id }}
@@ -439,12 +442,30 @@ jobs:
           sha256sum uefi/shelf/candidate/pad2-uefi-shelf-avb.img boot/esp.img \
                     "boot/uki/$uki" gpt/sda-gpt-primary-new.img gpt/sda-gpt-backup-new.img \
                     gpt/esp-layout.json | awk '{ n=$2; sub(/.*\//,"",n); print $1 "  " n }' > SHA256SUMS
+          # rootfs.img.zst is ~2.6 GiB; GitHub release assets are capped at
+          # 2 GiB, so publish it as <2 GiB parts directly to the release (the
+          # workflow artifact upload above may be unavailable due to quota).
+          cp rootfs/rootfs.img.zst ./rootfs.img.zst
+          sha256sum rootfs.img.zst > rootfs.img.zst.sha256
+          rm -f rootfs.img.zst.part-*
+          split -b 1900M -d -a 2 rootfs.img.zst rootfs.img.zst.part-
+          {
+            echo "rootfs.img.zst $(stat -c %s rootfs.img.zst) bytes, split into:"
+            sha256sum rootfs.img.zst.part-*
+            echo "reassemble: cat rootfs.img.zst.part-* > rootfs.img.zst"
+          } > rootfs.img.zst.parts.txt
+          cat rootfs.img.zst.sha256 rootfs.img.zst.parts.txt
           if ! gh release view pad2-artifacts --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create pad2-artifacts --repo "$GITHUB_REPOSITORY" \
               --title "pad2-artifacts" \
               --notes "Private per-unit inputs and build artifacts. Do not publish." \
               --prerelease
           fi
+          # remove stale rootfs parts from an older, smaller build, if any
+          gh release view pad2-artifacts --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' | grep '^rootfs.img.zst.part-' | while IFS= read -r old; do
+              gh release delete-asset pad2-artifacts "$old" --repo "$GITHUB_REPOSITORY" --yes >/dev/null 2>&1 || true
+            done
           gh release upload pad2-artifacts \
             uefi/shelf/candidate/pad2-uefi-shelf-avb.img \
             boot/esp.img \
@@ -452,5 +473,8 @@ jobs:
             gpt/sda-gpt-primary-new.img \
             gpt/sda-gpt-backup-new.img \
             gpt/esp-layout.json \
+            rootfs.img.zst.part-* \
+            rootfs.img.zst.sha256 \
+            rootfs.img.zst.parts.txt \
             SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --clobber
