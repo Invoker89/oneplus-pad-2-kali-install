@@ -2,7 +2,7 @@
 # Runs inside the Kali rootfs chroot (ROOTFS_HOOK contract of pad2-os):
 # create the desktop user, grant sudo, enable autologin and a graphical target,
 # and bake the OnePlus Pad 2 (caihong) defaults into the image:
-#   - 50 % backlight at boot (systemd-backlight masked, brightness-init.service)
+#   - 30 % backlight at boot (systemd-backlight masked, brightness-init.service)
 #   - stable USB Wi-Fi dongle names (wlanusb / wlanac / wlanac2; ath12k = wlan0)
 #   - rtw88 USB dongles in USB2 mode (switch_usb_mode=0)
 #   - Wi-Fi powersave off
@@ -84,17 +84,17 @@ fi
 
 # 1) Brightness: after a reboot systemd-backlight could restore the Xfce
 #    minimum (409/2047, looks like a black screen). Mask the backlight restore
-#    unit and set 50 % (1023/2047) at every boot.
+#    unit and set 30 % (614/2047) at every boot.
 install -d -m 755 "$R/usr/local/sbin"
 cat > "$R/usr/local/sbin/brightness-init.sh" <<'EOF'
 #!/bin/sh
-# Set a readable backlight level at boot (50 % of max).
+# Set a readable backlight level at boot (30 % of max).
 BL=/sys/class/backlight/ktz8866-backlight
 i=0
 while [ ! -e "$BL/brightness" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
 [ -e "$BL/brightness" ] || exit 0
 max=$(cat "$BL/max_brightness" 2>/dev/null) || exit 0
-val=$(( max * 5 / 10 ))
+val=$(( max * 3 / 10 ))
 echo "$val" > "$BL/brightness"
 f=/var/lib/systemd/backlight/platform-a98000.i2c:backlight:ktz8866-backlight
 [ -w "$f" ] && echo "$val" > "$f" || true
@@ -105,7 +105,7 @@ chmod 755 "$R/usr/local/sbin/brightness-init.sh"
 install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants"
 cat > "$R/etc/systemd/system/brightness-init.service" <<'EOF'
 [Unit]
-Description=Set a readable backlight level at boot (50 %)
+Description=Set a readable backlight level at boot (30 %)
 After=local-fs.target systemd-udev-trigger.service caihong-splash.service
 Before=display-manager.service
 

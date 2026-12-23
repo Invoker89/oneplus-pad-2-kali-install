@@ -32,7 +32,7 @@ bl=/sys/class/backlight/ktz8866-backlight
 if [ -r "$bl/brightness" ] && [ -r "$bl/max_brightness" ]; then
   val=$(cat "$bl/brightness" 2>/dev/null || echo "?")
   max=$(cat "$bl/max_brightness" 2>/dev/null || echo "?")
-  echo "  [INFO] current brightness: $val/$max (brightness-init sets 50 % at boot)"
+  echo "  [INFO] current brightness: $val/$max (brightness-init sets 30 % at boot)"
   [ "$val" != "0" ] && ok "backlight is on" || bad "backlight brightness is 0"
 else
   bad "backlight $bl not found"
@@ -140,8 +140,8 @@ bl=/sys/class/backlight/ktz8866-backlight
 if [ -r "$bl/brightness" ] && [ -r "$bl/max_brightness" ]; then
   val=$(cat "$bl/brightness" 2>/dev/null || echo 0)
   max=$(cat "$bl/max_brightness" 2>/dev/null || echo 0)
-  if [ "$max" -gt 0 ] 2>/dev/null && [ "$val" -ge $((max * 4 / 10)) ] 2>/dev/null; then
-    ok "backlight brightness $val/$max (>= 50 %)"
+  if [ "$max" -gt 0 ] 2>/dev/null && [ "$val" -ge $((max * 3 / 10)) ] 2>/dev/null; then
+    ok "backlight brightness $val/$max (>= 30 %)"
   else
     note "backlight brightness is low: $val/$max"
   fi

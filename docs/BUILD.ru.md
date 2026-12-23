@@ -61,7 +61,7 @@ Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──►
 
 `scripts/kali-rootfs-hook.sh` применяет их автоматически при сборке rootfs, так что после установки всё уже работает:
 
-- **Яркость**: `systemd-backlight` для `ktz8866-backlight` замаскирован, `brightness-init.service` выставляет 50 % (1023/2047) при каждой загрузке — чёрного экрана из‑за минимального шага Xfce (409) больше нет;
+- **Яркость**: `systemd-backlight` для `ktz8866-backlight` замаскирован, `brightness-init.service` выставляет 30 % (614/2047) при каждой загрузке — чёрного экрана из‑за минимального шага Xfce (409) больше нет;
 - **Стабильные имена USB‑донглов**: udev‑правила `70-rtl8xxxu-name.rules` (`wlanusb`) и `70-rtw88-name.rules` (`wlanac`/`wlanac2`); встроенный `ath12k` всегда остаётся `wlan0`;
 - **USB2‑режим rtw88**: `/etc/modprobe.d/rtw88-usb-usb2.conf` с `options rtw88_usb switch_usb_mode=0` — Tenda U12/8821AU не срываются в SuperSpeed;
 - **Wi‑Fi powersave выключен**: `/etc/NetworkManager/conf.d/20-wifi-powersave-off.conf` (`wifi.powersave = 2`);
