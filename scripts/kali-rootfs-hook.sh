@@ -2,7 +2,7 @@
 # Runs inside the Kali rootfs chroot (ROOTFS_HOOK contract of pad2-os):
 # create the desktop user, grant sudo, enable autologin and a graphical target,
 # and bake the OnePlus Pad 2 (caihong) defaults into the image:
-#   - 40 % backlight at boot (systemd-backlight masked, brightness-init.service)
+#   - 50 % backlight at boot (systemd-backlight masked, brightness-init.service)
 #   - stable USB Wi-Fi dongle names (wlanusb / wlanac / wlanac2; ath12k = wlan0)
 #   - rtw88 USB dongles in USB2 mode (switch_usb_mode=0)
 #   - Wi-Fi powersave off
@@ -25,7 +25,8 @@ for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules 
          99-pad2-kali.gschema.override gnome-network-displays \
          camera-switch camera-switch.py cam-caihong gst-camera gst-camera-inspect \
          kernel-compat.sh camera.desktop caihong-kernel-compat.service \
-         camera-modules.list caihong-panel-refresh; do
+         camera-modules.list caihong-panel-refresh caihong-splash-fb \
+         caihong-splash.service patch-pogo-keys.py; do
   if [ ! -s "$ASSETS/$f" ]; then
     echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
     exit 1
@@ -82,17 +83,17 @@ fi
 
 # 1) Brightness: after a reboot systemd-backlight could restore the Xfce
 #    minimum (409/2047, looks like a black screen). Mask the backlight restore
-#    unit and set 40 % (818/2047) at every boot.
+#    unit and set 50 % (1023/2047) at every boot.
 install -d -m 755 "$R/usr/local/sbin"
 cat > "$R/usr/local/sbin/brightness-init.sh" <<'EOF'
 #!/bin/sh
-# Set a usable backlight level at boot (40 % of max).
+# Set a readable backlight level at boot (50 % of max).
 BL=/sys/class/backlight/ktz8866-backlight
 i=0
 while [ ! -e "$BL/brightness" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
 [ -e "$BL/brightness" ] || exit 0
 max=$(cat "$BL/max_brightness" 2>/dev/null) || exit 0
-val=$(( max * 4 / 10 ))
+val=$(( max * 5 / 10 ))
 echo "$val" > "$BL/brightness"
 f=/var/lib/systemd/backlight/platform-a98000.i2c:backlight:ktz8866-backlight
 [ -w "$f" ] && echo "$val" > "$f" || true
@@ -103,7 +104,7 @@ chmod 755 "$R/usr/local/sbin/brightness-init.sh"
 install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants"
 cat > "$R/etc/systemd/system/brightness-init.service" <<'EOF'
 [Unit]
-Description=Set a usable backlight level at boot (40 %)
+Description=Set a readable backlight level at boot (50 %)
 After=local-fs.target systemd-udev-trigger.service
 Before=display-manager.service
 
@@ -278,9 +279,9 @@ install -m 644 "$ASSETS/50-nm-wifi-scan-kali.rules" "$R/etc/polkit-1/rules.d/50-
 
 chown -R "$uid:$gid" "$home"
 
-# 8b) Camera stack (Osilvfe 7.4 kernel + libcamera) and panel refresh.
-#     The proprietary binaries/firmware/modules are staged by the build
-#     workflow as $ASSETS/camera-stack/{opt/...} from the private release;
+# 8b) Camera stack (Osilvfe 7.4 kernel + libcamera), boot splash service and
+#     panel refresh. Proprietary binaries/firmware/modules are staged by the
+#     build workflow as $ASSETS/camera-stack/{opt,...} from the private release;
 #     they are never committed to this public repository.
 install -d -m 755 "$R/opt/caihong-camera-test/camera" \
   "$R/opt/caihong-camera-test/scripts" "$R/usr/local/bin" \
@@ -303,6 +304,22 @@ install -m 644 "$ASSETS/caihong-kernel-compat.service" \
   "$R/etc/systemd/system/caihong-kernel-compat.service"
 ln -sfn /etc/systemd/system/caihong-kernel-compat.service \
   "$R/etc/systemd/system/sysinit.target.wants/caihong-kernel-compat.service"
+# Boot splash repaint (msm stride 12032) + keep console text off the panel.
+install -m 755 "$ASSETS/caihong-splash-fb" "$R/usr/local/sbin/caihong-splash-fb"
+install -m 644 "$ASSETS/caihong-splash.service" \
+  "$R/etc/systemd/system/caihong-splash.service"
+install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants" "$R/usr/share/caihong"
+ln -sfn /etc/systemd/system/caihong-splash.service \
+  "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service"
+ln -sfn /dev/null "$R/etc/systemd/system/systemd-vconsole-setup.service"
+rm -f "$R/etc/systemd/system/getty.target.wants/getty@tty1.service"
+if [ -f "$R/opt/caihong-camera-test/splash.raw" ]; then
+  install -m 644 "$R/opt/caihong-camera-test/splash.raw" "$R/usr/share/caihong/splash.raw"
+fi
+if [ -f "$ASSETS/patch-pogo-keys.py" ] && [ -f "$R/opt/caihong-camera-test/modules-7.4/7.4.0-g13eb708bbb65/kernel/drivers/input/keyboard/oneplus_pogo.ko" ]; then
+  python3 "$ASSETS/patch-pogo-keys.py" \
+    "$R/opt/caihong-camera-test/modules-7.4/7.4.0-g13eb708bbb65/kernel/drivers/input/keyboard/oneplus_pogo.ko" || true
+fi
 echo /opt/caihong-camera-test/camera/lib > "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
 if [ -x "$R/sbin/ldconfig" ]; then
   chroot "$R" ldconfig >/dev/null 2>&1 || true
@@ -315,4 +332,4 @@ chmod 644 "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
 # 9) NetworkManager must start at boot (Wi-Fi, 5 GHz profiles and Miracast P2P).
 chroot "$R" systemctl enable NetworkManager.service >/dev/null 2>&1 || true
 
-echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale,camera,panel-refresh"
+echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness-50,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale,camera,panel-refresh,splash"

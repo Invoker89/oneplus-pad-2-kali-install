@@ -20,7 +20,7 @@
 - При загрузке показывается меню UEFI Shelf (`boot_a`): **Kali** (по умолчанию) или **Android**. Меню ждёт 15 секунд.
 - В Kali работают: дисплей и тач, встроенный Wi‑Fi 7 (ath12k, 5 ГГц), Bluetooth, звук, датчики, зарядка через USB‑C (PD), USB‑донглы Wi‑Fi (Realtek 8192EU/8812AU/8821AU; у 8821AU работает и Bluetooth‑часть) через встроенные драйверы ядра.
 - **Камера:** один значок **Camera** на рабочем столе открывает живое превью через libcamera/GStreamer с кнопкой переключения фронтальной (SC820CS, 1632×1224) и задней (SC1320CS, 2104×1560) камер. Стек: ядро Osilvfe `7.4.0-g13eb708bbb65`, libcamera `0.7.2+caihong`, драйверы `qcom-camss`/`qcom_camera_icp`/`qcom-camera-icp-bps`, сенсоры `sc820cs`/`sc1320cs`/`gt9772`, прошивка `CAMERA_ICP.mbn` и `bps-striping-*`. Проприетарные файлы лежат в приватном релизе `pad2-artifacts` как `camera-stack.tar.gz`.
-- Настройки Pad 2 уже запечены в `rootfs.img` при сборке (`scripts/kali-rootfs-hook.sh`): яркость 40 % при загрузке, стабильные имена USB‑донглов (`wlanac`/`wlanac2`/`wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88 (`switch_usb_mode=0`), выключенный Wi‑Fi powersave, раскладка `us,ru` с переключением Alt+Shift, часовой пояс `Europe/Moscow` (MSK, UTC+3), приложение `Camera` и авто-переинициализация панели после входа в Xfce.
+- Настройки Pad 2 уже запечены в `rootfs.img` при сборке (`scripts/kali-rootfs-hook.sh`): яркость 50 % при загрузке, стабильные имена USB‑донглов (`wlanac`/`wlanac2`/`wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88 (`switch_usb_mode=0`), выключенный Wi‑Fi powersave, раскладка `us,ru` с переключением Alt+Shift, часовой пояс `Europe/Moscow` (MSK, UTC+3), приложение `Camera` и авто-переинициализация панели после входа в Xfce.
 - Время offline восстанавливается userspace‑сервисом `caihong-rtc-offset` по сохранённому UTC‑смещению; PMK8550 `/dev/rtc0` читается только на чтение.
 - Спящий режим отключён; зарядка возможна через USB‑C хаб с PD.
 
@@ -310,7 +310,7 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 Настройки из этого раздела (яркость, udev‑имена донглов, `switch_usb_mode=0`, Wi‑Fi powersave off, раскладка `us,ru`, synaptics‑тачпад, Miracast, Onboard) уже применяются автоматически при сборке `rootfs.img` через `scripts/kali-rootfs-hook.sh` — вручную их повторять не нужно.
 
 - **Панель** (`scripts/patch-nt36532.py`): панель, оставленная загрузчиком включённой, переинициализируется power‑cycle'ом в `prepare()` (иначе шум/полосы). Параметр `full_init_on_inherit=1`.
-- **Яркость**: после перезагрузки `systemd-backlight` мог восстановить минимальный шаг (409/2047, «чёрный экран»). Решение: замаскировать `systemd-backlight@backlight:ktz8866-backlight.service` и выставлять 40 % (818) при загрузке сервисом `brightness-init.service`.
+- **Яркость**: после перезагрузки `systemd-backlight` мог восстановить минимальный шаг (409/2047, «чёрный экран»). Решение: замаскировать `systemd-backlight@backlight:ktz8866-backlight.service` и выставлять 50 % (818) при загрузке сервисом `brightness-init.service`.
 - **Тихие логи загрузки** (`scripts/patch-kernel-logs.py`): `splash: timing engines did not stop…`, `bootloader display NOT stopped`, одиночная `dsi_err_worker status=4` (FIFO) переводятся в debug; `unbalanced disables for vsn_5p5` — балансировкой `regulator_bulk_enable`/`disable` в патче панели.
 - **Wi‑Fi USB‑донглы**: в конфиг ядра добавлены `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` (`config/usb-dongles.fragment`), прошивки — в initramfs (`config/firmware/`). Итог:
   - `0bda:818b` (RTL8192EU) → `rtl8xxxu` → `wlanusb`;

@@ -32,7 +32,7 @@
 - Miracast to TV: desktop पर "Cast to TV (Miracast)" शॉर्टकट और panel पर आइकन; default max tested quality 1920x1080@30 और 4096 kbit/s. हमारे TV dongle पर picture में noticeable lag है — यह dongle की limitation है, उसकी firmware नहीं बदली जाती.
 - Onboard on-screen keyboard tray में minimized शुरू होती है; Xfce panel restart के बाद guard उसे restart करता है ताकि tray icon गायब न हो.
 - OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard aur touchpad dono kaam karte hain; ek ungli ka tap = left click, bottom-right corner tap = right click, do ungliyon se scroll; two/three-finger tap disabled hain (firmware KA026_A_1.5.2 patch + synaptics config image me baked).
-- Pad 2 की सेटिंग्स `rootfs.img` में पहले से शामिल हैं: बूट पर 40 % ब्राइटनेस, डोंगल के स्थिर नाम (`wlanac`, `wlanac2`, `wlanusb`, बिल्ट-इन `wlan0`), rtw88 USB2 मोड, Wi-Fi powersave बंद, `us,ru` कीबोर्ड लेआउट और Alt+Shift स्विचिंग।
+- Pad 2 की सेटिंग्स `rootfs.img` में पहले से शामिल हैं: बूट पर 50 % ब्राइटनेस, डोंगल के स्थिर नाम (`wlanac`, `wlanac2`, `wlanusb`, बिल्ट-इन `wlan0`), rtw88 USB2 मोड, Wi-Fi powersave बंद, `us,ru` कीबोर्ड लेआउट और Alt+Shift स्विचिंग।
 
 ## आपको क्या चाहिए
 

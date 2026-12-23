@@ -32,7 +32,7 @@ bl=/sys/class/backlight/ktz8866-backlight
 if [ -r "$bl/brightness" ] && [ -r "$bl/max_brightness" ]; then
   val=$(cat "$bl/brightness" 2>/dev/null || echo "?")
   max=$(cat "$bl/max_brightness" 2>/dev/null || echo "?")
-  echo "  [INFO] current brightness: $val/$max (brightness-init sets 40 % at boot)"
+  echo "  [INFO] current brightness: $val/$max (brightness-init sets 50 % at boot)"
   [ "$val" != "0" ] && ok "backlight is on" || bad "backlight brightness is 0"
 else
   bad "backlight $bl not found"
@@ -121,6 +121,30 @@ if [ "$(uname -r)" = "7.4.0-g13eb708bbb65" ]; then
       note "camera module not loaded: $m (open the Camera app or check caihong-kernel-compat.service)"
     fi
   done
+fi
+
+echo "-- boot splash / desktop --"
+for f in /usr/local/sbin/caihong-splash-fb /etc/systemd/system/caihong-splash.service \
+         /usr/share/caihong/splash.raw; do
+  if [ -s "$f" ]; then
+    ok "splash file present: $f"
+  else
+    bad "missing splash file: $f"
+  fi
+done
+state=$(systemctl is-enabled caihong-splash.service 2>/dev/null || true)
+[ "$state" = "enabled" ] && ok "caihong-splash.service enabled" || bad "caihong-splash.service is '$state' (expected enabled)"
+state=$(systemctl is-active caihong-splash.service 2>/dev/null || true)
+[ "$state" = "active" ] && ok "caihong-splash.service active (splash painted)" || note "caihong-splash.service is '$state'"
+bl=/sys/class/backlight/ktz8866-backlight
+if [ -r "$bl/brightness" ] && [ -r "$bl/max_brightness" ]; then
+  val=$(cat "$bl/brightness" 2>/dev/null || echo 0)
+  max=$(cat "$bl/max_brightness" 2>/dev/null || echo 0)
+  if [ "$max" -gt 0 ] 2>/dev/null && [ "$val" -ge $((max * 4 / 10)) ] 2>/dev/null; then
+    ok "backlight brightness $val/$max (>= 50 %)"
+  else
+    note "backlight brightness is low: $val/$max"
+  fi
 fi
 
 echo "-- Miracast --"

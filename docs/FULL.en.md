@@ -20,7 +20,7 @@ Everything is here: `.github/workflows/` (GitHub Actions build), `scripts/`, `co
 - On boot, the UEFI Shelf menu (`boot_a`) appears: **Kali** (default) or **Android**. The menu waits 15 seconds.
 - Working in Kali: display and touch, built-in Wi-Fi 7 (ath12k, 5 GHz), Bluetooth, audio, sensors, USB-C PD charging, USB Wi-Fi dongles (Realtek 8192EU/8812AU/8821AU; the 8821AU combo also has working Bluetooth) via in-tree kernel drivers.
 - **Camera:** a single **Camera** desktop icon opens a live libcamera/GStreamer preview with a front (SC820CS, 1632x1224) / rear (SC1320CS, 2104x1560) switch button. Stack: Osilvfe `7.4.0-g13eb708bbb65` kernel, `libcamera 0.7.2+caihong`, `qcom-camss`/`qcom_camera_icp`/`qcom-camera-icp-bps`, `sc820cs`/`sc1320cs`/`gt9772`, `CAMERA_ICP.mbn` and `bps-striping-*`. Proprietary files are stored in the private `pad2-artifacts` release as `camera-stack.tar.gz`.
-- Pad 2 defaults are baked into `rootfs.img` at build time (`scripts/kali-rootfs-hook.sh`): 40 % brightness at boot, stable USB dongle names (`wlanac`/`wlanac2`/`wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode (`switch_usb_mode=0`), Wi-Fi powersave off, `us,ru` layout with Alt+Shift toggle, `Europe/Moscow` (MSK, UTC+3) timezone, the `Camera` app and a panel-refresh autostart entry for the inherited panel.
+- Pad 2 defaults are baked into `rootfs.img` at build time (`scripts/kali-rootfs-hook.sh`): 50 % brightness at boot, stable USB dongle names (`wlanac`/`wlanac2`/`wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode (`switch_usb_mode=0`), Wi-Fi powersave off, `us,ru` layout with Alt+Shift toggle, `Europe/Moscow` (MSK, UTC+3) timezone, the `Camera` app and a panel-refresh autostart entry for the inherited panel.
 - Offline time is restored by the `caihong-rtc-offset` userspace service from the saved UTC delta; PMK8550 `/dev/rtc0` is read-only.
 - Sleep is disabled; charging is possible through a USB-C hub with PD.
 
@@ -310,7 +310,7 @@ Tested on `OPD2403_16.0.5.1302(EX01)`; package names may differ on other OxygenO
 The settings in this section (brightness, dongle udev names, `switch_usb_mode=0`, Wi-Fi powersave off, `us,ru` layout, synaptics touchpad, Miracast, Onboard) are applied automatically when building `rootfs.img` by `scripts/kali-rootfs-hook.sh` — no manual steps are needed.
 
 - **Panel** (`scripts/patch-nt36532.py`): a panel left enabled by the bootloader is re-initialised by a power cycle in `prepare()` (otherwise noise/bands appear). Parameter `full_init_on_inherit=1`.
-- **Brightness**: after a reboot `systemd-backlight` could restore the minimum step (409/2047, a "black screen"). Fix: mask `systemd-backlight@backlight:ktz8866-backlight.service` and set 40 % (818) at boot with `brightness-init.service`.
+- **Brightness**: after a reboot `systemd-backlight` could restore the minimum step (409/2047, a "black screen"). Fix: mask `systemd-backlight@backlight:ktz8866-backlight.service` and set 50 % (1023) at boot with `brightness-init.service`.
 - **Quiet boot logs** (`scripts/patch-kernel-logs.py`): `splash: timing engines did not stop…`, `bootloader display NOT stopped`, and a lone `dsi_err_worker status=4` (FIFO) are demoted to debug; `unbalanced disables for vsn_5p5` is fixed by balancing `regulator_bulk_enable`/`disable` in the panel patch.
 - **Wi-Fi USB dongles**: `RTL8XXXU`, `RTW88_8812AU`, `RTW88_8821AU` are enabled in the kernel config (`config/usb-dongles.fragment`), firmware is bundled into the initramfs (`config/firmware/`). Result:
   - `0bda:818b` (RTL8192EU) → `rtl8xxxu` → `wlanusb`;

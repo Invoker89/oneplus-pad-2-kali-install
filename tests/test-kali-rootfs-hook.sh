@@ -45,7 +45,7 @@ expect() {
 
 R="$T/root"
 expect "brightness script executable" test -x "$R/usr/local/sbin/brightness-init.sh"
-expect "brightness script sets 40%" grep -Fq 'max * 4 / 10' "$R/usr/local/sbin/brightness-init.sh"
+expect "brightness script sets 50%" grep -Fq 'max * 5 / 10' "$R/usr/local/sbin/brightness-init.sh"
 expect "brightness-init.service exists" test -s "$R/etc/systemd/system/brightness-init.service"
 expect "brightness service enabled" test "$(readlink "$R/etc/systemd/system/multi-user.target.wants/brightness-init.service")" = "../brightness-init.service"
 expect "systemd-backlight masked" test "$(readlink "$R/etc/systemd/system/systemd-backlight@backlight:ktz8866-backlight.service")" = "/dev/null"
@@ -90,6 +90,11 @@ expect "camera modules list contains camera modules" grep -Fq 'qcom-camera-icp-b
 expect "ld.so config for camera libs" grep -Fq '/opt/caihong-camera-test/camera/lib' "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
 expect "panel refresh script executable" test -x "$R/usr/local/bin/caihong-panel-refresh"
 expect "panel refresh autostart entry" test -s "$R/home/kali/.config/autostart/caihong-panel-refresh.desktop"
+expect "boot splash script executable" test -x "$R/usr/local/sbin/caihong-splash-fb"
+expect "boot splash service exists" test -s "$R/etc/systemd/system/caihong-splash.service"
+expect "boot splash service enabled" test "$(readlink "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service")" = "/etc/systemd/system/caihong-splash.service"
+expect "vconsole setup masked for quiet splash" test "$(readlink "$R/etc/systemd/system/systemd-vconsole-setup.service")" = "/dev/null"
+expect "pogo key patch script staged" test -s "$T/pad2-os/rootfs/kali-assets/patch-pogo-keys.py"
 
 # Onboard tray icon guard
 expect "onboard guard script executable" test -x "$R/usr/local/bin/onboard-panel-guard.sh"
