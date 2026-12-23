@@ -19,8 +19,8 @@ echo "kernel: $(uname -r)"
 
 echo "-- kernel --"
 case "$(uname -r)" in
-  *caihong*) ok "kernel is a caihong build" ;;
-  *) bad "unexpected kernel: $(uname -r) (expected *caihong*)" ;;
+  *caihong*|7.4.0-g13eb708bbb65) ok "kernel is a caihong/Osilvfe camera build: $(uname -r)" ;;
+  *) bad "unexpected kernel: $(uname -r) (expected *caihong* or 7.4.0-g13eb708bbb65)" ;;
 esac
 
 echo "-- brightness --"
@@ -91,6 +91,36 @@ if command -v xinput >/dev/null 2>&1; then
   else
     note "Smart Keyboard touchpad not found (keyboard not attached or running over SSH without DISPLAY)"
   fi
+fi
+
+echo "-- camera / visual --"
+for f in /usr/local/bin/camera-switch /opt/caihong-camera-test/camera-switch.py \
+         /opt/caihong-camera-test/camera/lib/libcamera.so.0.7.2 \
+         /opt/caihong-camera-test/camera/lib/gstreamer-1.0/libgstlibcamera.so \
+         /opt/caihong-camera-test/fw-7.4/qcom/sm8650/CAMERA_ICP.mbn \
+         /opt/caihong-camera-test/modules-7.4/7.4.0-g13eb708bbb65/modules.dep \
+         /usr/share/applications/camera.desktop \
+         "/home/$USER_NAME/Desktop/camera.desktop" \
+         /usr/local/bin/caihong-panel-refresh; do
+  if [ -s "$f" ]; then
+    ok "camera/display file present: $f"
+  else
+    bad "missing camera/display file: $f"
+  fi
+done
+if dpkg -s gstreamer1.0-gtk3 >/dev/null 2>&1; then
+  ok "gstreamer1.0-gtk3 package installed"
+else
+  bad "gstreamer1.0-gtk3 package is not installed (camera app needs gtksink)"
+fi
+if [ "$(uname -r)" = "7.4.0-g13eb708bbb65" ]; then
+  for m in qcom_camera_icp qcom_camera_icp_bps qcom_camss sc1320cs sc820cs gt9772; do
+    if grep -qs "^${m} " /proc/modules; then
+      ok "camera module loaded: $m"
+    else
+      note "camera module not loaded: $m (open the Camera app or check caihong-kernel-compat.service)"
+    fi
+  done
 fi
 
 echo "-- Miracast --"
@@ -196,6 +226,8 @@ fi
 if command -v timedatectl >/dev/null 2>&1; then
   sync_state=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)
   [ "$sync_state" = "yes" ] && ok "system clock is NTP-synchronized" || note "system clock is not NTP-synchronized yet"
+  tz=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+  [ "$tz" = "Europe/Moscow" ] && ok "timezone is Europe/Moscow (MSK)" || note "timezone is '$tz' (expected Europe/Moscow)"
 fi
 
 echo "-- boot log noise --"

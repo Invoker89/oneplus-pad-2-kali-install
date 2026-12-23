@@ -15,11 +15,13 @@
 
 ## Что получится
 
-- Kali Linux работает нативно (без proot/termux) на отдельном разделе `linux` (ext4, метка `caihong-root`), со своим ядром `7.3.0-caihong` (форк `pad2-linux`) и initramfs на отдельном разделе `esp` (FAT32, 512 МиБ).
+- Kali Linux работает нативно (без proot/termux) на отдельном разделе `linux` (ext4, метка `caihong-root`), со своим ядром и initramfs на отдельном разделе `esp` (FAT32, 512 МиБ). В текущей рабочей конфигурации с камерой используется ядро Osilvfe `7.4.0-g13eb708bbb65`; базовый вариант — `7.3.0-caihong` из `pad2-linux`.
 - Android остаётся на своих разделах (`boot_b`, `userdata` и т.д.) без изменений.
 - При загрузке показывается меню UEFI Shelf (`boot_a`): **Kali** (по умолчанию) или **Android**. Меню ждёт 15 секунд.
 - В Kali работают: дисплей и тач, встроенный Wi‑Fi 7 (ath12k, 5 ГГц), Bluetooth, звук, датчики, зарядка через USB‑C (PD), USB‑донглы Wi‑Fi (Realtek 8192EU/8812AU/8821AU; у 8821AU работает и Bluetooth‑часть) через встроенные драйверы ядра.
-- Настройки Pad 2 уже запечены в `rootfs.img` при сборке (`scripts/kali-rootfs-hook.sh`): яркость 40 % при загрузке, стабильные имена USB‑донглов (`wlanac`/`wlanac2`/`wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88 (`switch_usb_mode=0`), выключенный Wi‑Fi powersave и раскладка `us,ru` с переключением Alt+Shift.
+- **Камера:** один значок **Camera** на рабочем столе открывает живое превью через libcamera/GStreamer с кнопкой переключения фронтальной (SC820CS, 1632×1224) и задней (SC1320CS, 2104×1560) камер. Стек: ядро Osilvfe `7.4.0-g13eb708bbb65`, libcamera `0.7.2+caihong`, драйверы `qcom-camss`/`qcom_camera_icp`/`qcom-camera-icp-bps`, сенсоры `sc820cs`/`sc1320cs`/`gt9772`, прошивка `CAMERA_ICP.mbn` и `bps-striping-*`. Проприетарные файлы лежат в приватном релизе `pad2-artifacts` как `camera-stack.tar.gz`.
+- Настройки Pad 2 уже запечены в `rootfs.img` при сборке (`scripts/kali-rootfs-hook.sh`): яркость 40 % при загрузке, стабильные имена USB‑донглов (`wlanac`/`wlanac2`/`wlanusb`, встроенный — `wlan0`), USB2‑режим rtw88 (`switch_usb_mode=0`), выключенный Wi‑Fi powersave, раскладка `us,ru` с переключением Alt+Shift, часовой пояс `Europe/Moscow` (MSK, UTC+3), приложение `Camera` и авто-переинициализация панели после входа в Xfce.
+- Время offline восстанавливается userspace‑сервисом `caihong-rtc-offset` по сохранённому UTC‑смещению; PMK8550 `/dev/rtc0` читается только на чтение.
 - Спящий режим отключён; зарядка возможна через USB‑C хаб с PD.
 
 ## Требования
@@ -68,7 +70,7 @@
    - `esp-native-dbg.img` — распакуйте `esp-native-dbg.img.xz` из релиза (`xz -d esp-native-dbg.img.xz`);
    - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — из релиза `pad2-artifacts`.
 
-Workflow `pad2-kali-native-esp` собирает ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v7 (с патчем scripts/patch-pogo-touchpad.py)`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os и нашими настройками из `scripts/kali-rootfs-hook.sh`, UEFI Shelf из `pad2-os` и UKI. Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), помощник `tools/prepare-inputs.sh` и решение частых проблем описаны в [BUILD.ru.md](BUILD.ru.md).
+Workflow `pad2-kali-native-esp` собирает базовое ядро `7.3.0-caihong` из `conasg/pad2-linux` (pinned commit из `pad2-os/kernel.lock`) с фрагментом `config/usb-dongles.fragment` и патчем `scripts/patch-kernel-logs.py` (кэш ядра по ключу `caihong-kernel-v7 (с патчем scripts/patch-pogo-touchpad.py)`), модуль панели `panel_novatek_nt36532.ko` с `scripts/patch-nt36532.py`, initramfs с `config/firmware/`, splash и `pad2.dtb` (ramoops + Bluetooth‑адрес). Workflow `pad2-kali-build` собирает Kali rootfs (`kali-rolling` arm64, mmdebstrap) с сервисами/модулями pad2‑os и нашими настройками из `scripts/kali-rootfs-hook.sh`, UEFI Shelf из `pad2-os` и UKI. Для текущей рабочей конфигурации с камерой в приватный релиз `pad2-artifacts` кладётся `camera-stack.tar.gz` (ядро Osilvfe 7.4, его DTB, минимальный initrd, модули, прошивки и libcamera); `pad2-kali-build` подхватывает его в `kali-assets/camera-stack`, а `kali-rootfs-hook.sh` устанавливает приложение `Camera`, libcamera/GStreamer и сервис `caihong-kernel-compat.service`. Готовые файлы `esp/` из этого архива заменяют `/EFI/PAD2/LINUX/{Image.efi,pad2.dtb,initrd.gz,cmdline.utf16,LINUX.BIN}` на ESP (исходные файлы сохраняются в бэкапе; откат — `fastboot flash esp` старым `esp-native-dbg.img`). Дополнительные workflow (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), помощник `tools/prepare-inputs.sh` и решение частых проблем описаны в [BUILD.ru.md](BUILD.ru.md).
 
 ## Разметка разделов
 
@@ -345,9 +347,9 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 Это известные ограничения железа/upstream, а не ошибки установки:
 
 - **Miracast** — работает, но на нашем ТВ‑донгле есть заметная задержка; настройки качества (1080p/720p, 60/30 fps, 5 ГГц) её не устраняют, а публичной прошивки донгла нет — донгл не перепрошиваем. Для картинки без задержки нужен проводной USB‑C → HDMI/DP, но DP alt‑mode пока не доработан (следующий пункт).
-- **Камера** — в текущей сборке не настроена: `pad2-kali-build` по умолчанию собирает rootfs с `build_camera=false`; upstream `pad2-os` для камеры требует per-unit camera/ANR/IPE-профили из OTA/устройства. Сборка с `build_camera=true` без подготовки этих данных не гарантируется.
+- **Камера** — работает через стек Osilvfe 7.4 (фронтальная SC820CS и задняя SC1320CS, приложение `Camera` с переключением). Для сборки нужен `camera-stack.tar.gz` в приватном релизе `pad2-artifacts`; проприетарные блобы не входят в публичный репозиторий. На текущем планшете файлы тестового 7.4-ядра/initrd загружаются через UEFI Shelf; исходные файлы ESP сохранены в `/home/kali/esp-backup-7.3`, откат — `fastboot flash esp esp-native-dbg.img`.
 - **Видеовыход через USB‑C (DP alt‑mode)** — не работает; нужна отдельная доработка `msm` DP + UCSI + DTS. Зарядка, данные по USB и USB‑хаб при этом работают.
-- **Аппаратного RTC нет** — время подтягивается по сети (HTTP/NTP) при загрузке; до синхронизации время в системе может быть неверным.
+- **Аппаратный RTC PMK8550 только для чтения** — по `docs/SAFETY.md` его нельзя переводить в режим записи; offline-время восстанавливается userspace‑сервисом `caihong-rtc-offset` из `/var/lib/caihong-rtc/offset`, при наличии сети время синхронизируется по NTP.
 - **Спящий режим отключён** — планшет не уходит в глубокий сон; учитывайте расход батареи.
 - **Зарядка одновременно с USB‑донглом** — только через USB‑C хаб с PD‑входом; простой пассивный сплиттер «2 в 1» не подходит (порт переключает роль host/sink, USB‑шина перезагружается).
 - **Пакет `com.oplus.ota` в OxygenOS 16 защищён производителем** — без root его нельзя отключить, приостановить, удалить для пользователя 0 или скрыть через ADB shell (проверено: `pm disable-user` → `default`, `pm suspend` → `false`, `pm uninstall --user 0` → `DELETE_FAILED_INTERNAL_ERROR`, `pm hide` → `SecurityException`). Поэтому OTA отключены насколько это возможно без root: `ota_disable_automatic_update=1`, `com.oplus.romupdate` suspended, `com.oplus.ota` остановлен; не нажимайте «Загрузить и установить» вручную.
@@ -364,5 +366,6 @@ adb shell pm unsuspend --user 0 com.oplus.romupdate
 
 - `conasg/pad2-os` — UEFI Shelf, скрипты pad2 (`gpt-linux.py`, build‑*), blobs.
 - `conasg/pad2-linux` — ядро 7.3 для caihong.
+- `Osilvfe/caihong-linux-rootfs` и `Osilvfe/linux` — ядро 7.4 и стек камеры (libcamera/прошивки/модули), используемые в текущей рабочей конфигурации.
 - [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — этот репозиторий: инструкция и файлы сборки (workflow, скрипты, патчи, конфиг и прошивки для донглов); приватные per‑unit данные в него не входят.
 - Английская версия полной инструкции — [FULL.en.md](FULL.en.md).

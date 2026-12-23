@@ -19,6 +19,7 @@
 
 ```
 conasg/pad2-os + conasg/pad2-linux (pinned)
+Osilvfe/caihong-linux-rootfs + Osilvfe/linux (стек камеры 7.4, приватный camera-stack.tar.gz)
         │
         ▼
 Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──► ваша приватная копия
@@ -210,14 +211,16 @@ bash tools/download-release.sh --repo <ваш-ник>/my-pad2-kali --run-id <run
 
 | Параметр | По умолчанию | Смысл |
 | --- | --- | --- |
-| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xinput,imagemagick` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
+| `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xinput,imagemagick,gir1.2-gstreamer-1.0,gir1.2-gst-plugins-base-1.0,gstreamer1.0-gtk3` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
 | `kali_gib` | `180` | Планируемый размер раздела `linux` в ГиБ (меняет будущий GPT, сам планшет не трогает) |
 | `kali_rootfs_size` | `16G` | Размер файла `rootfs.img` (на первом запуске Kali расширяется до всего раздела `linux`) |
-| `build_camera` | `false` | Сборка стека камер (требует отдельные per‑unit OTA‑blob’ы; по умолчанию выкл.) |
+| `build_camera` | `false` | Устаревший параметр upstream-камеры pad2-os; в этой конфигурации камера ставится из приватного `camera-stack.tar.gz` (см. ниже) и отдельного включения не требует |
 | `publish_release` | `true` | Положить результаты в релиз `pad2-artifacts` вашей приватной копии |
 | `kali_mirror` | `https://kali.download/kali` | Зеркало или снимок Kali (URL); можно указать свой snapshot‑репозиторий |
 
 Перед сборкой rootfs workflow отдельным шагом собирает пропатченный `gnome-network-displays` в контейнере `kalilinux/kali-rolling` (`scripts/build-pad2-miracast.sh`), а `scripts/stage-kali-rootfs-assets.sh` раскладывает хук и ассеты в `pad2-os`. Затем проверяется, что в `rootfs.img` действительно лежат конфиг тачпада, Miracast‑бинарник/обёртка/polkit‑правило и файлы Onboard.
+
+Для камеры используется приватный ассет `camera-stack.tar.gz` в релизе `pad2-artifacts` (проприетарные модули/прошивки/libcamera и файлы `esp/` из стека Osilvfe 7.4; в публичный репозиторий они не коммитятся). Workflow `pad2-kali-build` скачивает его (если ассет есть), распаковывает в `pad2-os/rootfs/kali-assets/camera-stack`, после чего `scripts/kali-rootfs-hook.sh` ставит приложение `Camera`, обёртки `camera-switch`/`gst-camera`, автозапуск переинициализации панели, `caihong-kernel-compat.service`, модули/прошивки и libcamera. Файлы `esp/{Image.efi,pad2.dtb,initrd.gz,cmdline.utf16,LINUX.BIN}` из архива заменяют содержимое `/EFI/PAD2/LINUX/` на ESP (оригинальные файлы сохраняются в бэкапе; для их записи из Kali нужен `blockdev --setrw /dev/sda16` и монтирование ESP в rw, либо `fastboot flash esp`).
 
 Первый запуск занимает **~1–1,5 часа** (ядро ~45–50 минут, потом rootfs и упаковка), повторные — быстрее благодаря кэшу ядра. После успешного завершения:
 

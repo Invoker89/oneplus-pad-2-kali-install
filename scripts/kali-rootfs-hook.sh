@@ -22,7 +22,10 @@ SRC=${2:-}
 ASSETS="$SRC/rootfs/kali-assets"
 for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules \
          50-nm-wifi-scan-kali.rules onboard-panel-guard.service \
-         99-pad2-kali.gschema.override gnome-network-displays; do
+         99-pad2-kali.gschema.override gnome-network-displays \
+         camera-switch camera-switch.py cam-caihong gst-camera gst-camera-inspect \
+         kernel-compat.sh camera.desktop caihong-kernel-compat.service \
+         camera-modules.list caihong-panel-refresh; do
   if [ ! -s "$ASSETS/$f" ]; then
     echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
     exit 1
@@ -275,7 +278,41 @@ install -m 644 "$ASSETS/50-nm-wifi-scan-kali.rules" "$R/etc/polkit-1/rules.d/50-
 
 chown -R "$uid:$gid" "$home"
 
+# 8b) Camera stack (Osilvfe 7.4 kernel + libcamera) and panel refresh.
+#     The proprietary binaries/firmware/modules are staged by the build
+#     workflow as $ASSETS/camera-stack/{opt/...} from the private release;
+#     they are never committed to this public repository.
+install -d -m 755 "$R/opt/caihong-camera-test/camera" \
+  "$R/opt/caihong-camera-test/scripts" "$R/usr/local/bin" \
+  "$R/usr/share/applications" "$home/Desktop" "$R/etc/ld.so.conf.d" \
+  "$R/etc/systemd/system/sysinit.target.wants"
+if [ -d "$ASSETS/camera-stack/opt" ]; then
+  cp -a "$ASSETS/camera-stack/opt/." "$R/opt/"
+fi
+install -m 755 "$ASSETS/camera-switch.py" "$R/opt/caihong-camera-test/camera-switch.py"
+install -m 644 "$ASSETS/camera-modules.list" "$R/opt/caihong-camera-test/caihong-modules.list"
+install -m 755 "$ASSETS/kernel-compat.sh" "$R/opt/caihong-camera-test/scripts/kernel-compat.sh"
+install -m 755 "$ASSETS/camera-switch" "$R/usr/local/bin/camera-switch"
+install -m 755 "$ASSETS/cam-caihong" "$R/usr/local/bin/cam-caihong"
+install -m 755 "$ASSETS/gst-camera" "$R/usr/local/bin/gst-camera"
+install -m 755 "$ASSETS/gst-camera-inspect" "$R/usr/local/bin/gst-camera-inspect"
+install -m 755 "$ASSETS/caihong-panel-refresh" "$R/usr/local/bin/caihong-panel-refresh"
+install -m 644 "$ASSETS/camera.desktop" "$R/usr/share/applications/camera.desktop"
+install -m 755 "$ASSETS/camera.desktop" "$home/Desktop/camera.desktop"
+install -m 644 "$ASSETS/caihong-kernel-compat.service" \
+  "$R/etc/systemd/system/caihong-kernel-compat.service"
+ln -sfn /etc/systemd/system/caihong-kernel-compat.service \
+  "$R/etc/systemd/system/sysinit.target.wants/caihong-kernel-compat.service"
+echo /opt/caihong-camera-test/camera/lib > "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
+if [ -x "$R/sbin/ldconfig" ]; then
+  chroot "$R" ldconfig >/dev/null 2>&1 || true
+fi
+# Keep the camera launcher on the desktop; legacy preview icons are not installed.
+rm -f "$home/Desktop/camera-preview.desktop" "$home/Desktop/camera-preview-rear.desktop"
+chown "$uid:$gid" "$home/Desktop" "$home/Desktop/camera.desktop"
+chmod 644 "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
+
 # 9) NetworkManager must start at boot (Wi-Fi, 5 GHz profiles and Miracast P2P).
 chroot "$R" systemctl enable NetworkManager.service >/dev/null 2>&1 || true
 
-echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale"
+echo "kali rootfs hook: user=$USER_NAME autologin=enabled tweaks=brightness,udev,rtw88-usb2,wifi-powersave-off,keyboard-ru,touchpad-synaptics,miracast,onboard-guard,hidpi-xfce,theme-scale,qt-scale,camera,panel-refresh"

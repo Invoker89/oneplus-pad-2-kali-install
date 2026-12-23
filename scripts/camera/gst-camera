@@ -1,0 +1,2 @@
+#!/bin/sh
+exec env LD_LIBRARY_PATH=/opt/caihong-camera-test/camera/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} GST_PLUGIN_PATH=/opt/caihong-camera-test/camera/lib/gstreamer-1.0${GST_PLUGIN_PATH:+:$GST_PLUGIN_PATH} gst-launch-1.0 "$@"

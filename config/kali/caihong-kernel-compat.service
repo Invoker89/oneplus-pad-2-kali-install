@@ -1,0 +1,14 @@
+[Unit]
+Description=Camera stack kernel compatibility (Osilvfe 7.4 firmware + modules)
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=systemd-udev-trigger.service
+ConditionPathExists=/opt/caihong-camera-test/scripts/kernel-compat.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /opt/caihong-camera-test/scripts/kernel-compat.sh
+
+[Install]
+WantedBy=sysinit.target

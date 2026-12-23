@@ -15,11 +15,13 @@ Everything is here: `.github/workflows/` (GitHub Actions build), `scripts/`, `co
 
 ## What you get
 
-- Kali Linux runs natively (no proot/termux) on a dedicated `linux` partition (ext4, label `caihong-root`), with its own kernel `7.3.0-caihong` (a `pad2-linux` fork) and initramfs on a dedicated `esp` partition (FAT32, 512 MiB).
+- Kali Linux runs natively (no proot/termux) on a dedicated `linux` partition (ext4, label `caihong-root`), with its own kernel and initramfs on a dedicated `esp` partition (FAT32, 512 MiB). The current camera-capable configuration uses Osilvfe's `7.4.0-g13eb708bbb65` kernel; the base variant uses `7.3.0-caihong` from `pad2-linux`.
 - Android stays on its partitions (`boot_b`, `userdata`, etc.) untouched.
 - On boot, the UEFI Shelf menu (`boot_a`) appears: **Kali** (default) or **Android**. The menu waits 15 seconds.
 - Working in Kali: display and touch, built-in Wi-Fi 7 (ath12k, 5 GHz), Bluetooth, audio, sensors, USB-C PD charging, USB Wi-Fi dongles (Realtek 8192EU/8812AU/8821AU; the 8821AU combo also has working Bluetooth) via in-tree kernel drivers.
-- Pad 2 defaults are baked into `rootfs.img` at build time (`scripts/kali-rootfs-hook.sh`): 40 % brightness at boot, stable USB dongle names (`wlanac`/`wlanac2`/`wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode (`switch_usb_mode=0`), Wi-Fi powersave off, and `us,ru` layout with Alt+Shift toggle.
+- **Camera:** a single **Camera** desktop icon opens a live libcamera/GStreamer preview with a front (SC820CS, 1632x1224) / rear (SC1320CS, 2104x1560) switch button. Stack: Osilvfe `7.4.0-g13eb708bbb65` kernel, `libcamera 0.7.2+caihong`, `qcom-camss`/`qcom_camera_icp`/`qcom-camera-icp-bps`, `sc820cs`/`sc1320cs`/`gt9772`, `CAMERA_ICP.mbn` and `bps-striping-*`. Proprietary files are stored in the private `pad2-artifacts` release as `camera-stack.tar.gz`.
+- Pad 2 defaults are baked into `rootfs.img` at build time (`scripts/kali-rootfs-hook.sh`): 40 % brightness at boot, stable USB dongle names (`wlanac`/`wlanac2`/`wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode (`switch_usb_mode=0`), Wi-Fi powersave off, `us,ru` layout with Alt+Shift toggle, `Europe/Moscow` (MSK, UTC+3) timezone, the `Camera` app and a panel-refresh autostart entry for the inherited panel.
+- Offline time is restored by the `caihong-rtc-offset` userspace service from the saved UTC delta; PMK8550 `/dev/rtc0` is read-only.
 - Sleep is disabled; charging is possible through a USB-C hub with PD.
 
 ## Requirements
@@ -68,7 +70,7 @@ In short:
    - `esp-native-dbg.img` — decompress `esp-native-dbg.img.xz` from the release (`xz -d esp-native-dbg.img.xz`);
    - `pad2-uefi-shelf-avb.img`, `sda-gpt-primary-new.img`, `sda-gpt-backup-new.img` — from the `pad2-artifacts` release.
 
-The `pad2-kali-native-esp` workflow builds kernel `7.3.0-caihong` from `conasg/pad2-linux` (pinned commit from `pad2-os/kernel.lock`) with `config/usb-dongles.fragment` and the `scripts/patch-kernel-logs.py` patch (kernel cache key `caihong-kernel-v7` with `scripts/patch-pogo-touchpad.py`), the panel module `panel_novatek_nt36532.ko` with `scripts/patch-nt36532.py`, the initramfs with `config/firmware/`, the splash and `pad2.dtb` (ramoops + Bluetooth address). The `pad2-kali-build` workflow builds the Kali rootfs (`kali-rolling` arm64, mmdebstrap) with pad2-os services/modules and our settings from `scripts/kali-rootfs-hook.sh`, the UEFI Shelf from `pad2-os`, and the UKI. Additional workflows (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), the `tools/prepare-inputs.sh` helper and troubleshooting are described in [BUILD.ru.md](BUILD.ru.md).
+The `pad2-kali-native-esp` workflow builds the base `7.3.0-caihong` kernel from `conasg/pad2-linux` (pinned commit from `pad2-os/kernel.lock`) with `config/usb-dongles.fragment` and the `scripts/patch-kernel-logs.py` patch (kernel cache key `caihong-kernel-v7` with `scripts/patch-pogo-touchpad.py`), the panel module `panel_novatek_nt36532.ko` with `scripts/patch-nt36532.py`, the initramfs with `config/firmware/`, the splash and `pad2.dtb` (ramoops + Bluetooth address). The `pad2-kali-build` workflow builds the Kali rootfs (`kali-rolling` arm64, mmdebstrap) with pad2-os services/modules and our settings from `scripts/kali-rootfs-hook.sh`, the UEFI Shelf from `pad2-os`, and the UKI. For the current camera configuration, `pad2-artifacts` also holds `camera-stack.tar.gz` (Osilvfe 7.4 kernel, its DTB, minimal initrd, modules, firmware and libcamera); `pad2-kali-build` stages it into `kali-assets/camera-stack`, and `kali-rootfs-hook.sh` installs the `Camera` app, libcamera/GStreamer and `caihong-kernel-compat.service`. The `esp/` files from that archive replace `/EFI/PAD2/LINUX/{Image.efi,pad2.dtb,initrd.gz,cmdline.utf16,LINUX.BIN}` on the ESP (originals are kept in a backup; roll back with `fastboot flash esp` of the old `esp-native-dbg.img`). Additional workflows (`pad2-kali-layout`, `pad2-kali-publish-rootfs`, `pad2-kali-blobs-prepare`), the `tools/prepare-inputs.sh` helper and troubleshooting are described in [BUILD.ru.md](BUILD.ru.md).
 
 ## Partition layout
 
@@ -345,9 +347,9 @@ Typical build workflow errors (more details in [BUILD.ru.md](BUILD.ru.md)):
 These are known hardware/upstream limitations, not installation errors:
 
 - **Miracast** — works, but our TV dongle has noticeable lag; quality settings (1080p/720p, 60/30 fps, 5 GHz) do not remove it, and there is no public dongle firmware — the dongle is not reflashed. Lag-free output needs wired USB-C to HDMI/DP, but DP alt-mode is not implemented yet (next item).
-- **Camera** — not configured in the current build: `pad2-kali-build` builds the rootfs with `build_camera=false` by default; upstream `pad2-os` requires per-unit camera/ANR/IPE profiles from the OTA/device for the camera. Building with `build_camera=true` without preparing that data is not guaranteed to work.
+- **Camera** — works through the Osilvfe 7.4 stack (front SC820CS and rear SC1320CS, the `Camera` app with a front/rear switch). Building an image needs `camera-stack.tar.gz` in the private `pad2-artifacts` release; proprietary blobs are not committed to the public repository. On the current tablet the test 7.4 kernel/initrd files are loaded through the UEFI Shelf; original ESP files are saved in `/home/kali/esp-backup-7.3`, rollback is `fastboot flash esp esp-native-dbg.img`.
 - **USB-C DisplayPort alt-mode** — does not work; it needs separate `msm` DP + UCSI + DTS work. Charging, USB data and USB hubs work.
-- **No hardware RTC** — time is synced over the network (HTTP/NTP) at boot; until it syncs, the system clock may be wrong.
+- **No writable hardware RTC** — PMK8550 is read-only per `docs/SAFETY.md`; offline time is restored by the `caihong-rtc-offset` userspace service from `/var/lib/caihong-rtc/offset`, and synced over NTP when the network is available.
 - **Sleep is disabled** — the tablet does not enter deep sleep; mind the battery drain.
 - **Charging together with a USB dongle** — only through a USB-C hub with a PD input; a simple passive "2-in-1" splitter does not work (the port switches host/sink role and the USB bus resets).
 - **`com.oplus.ota` in OxygenOS 16 is vendor-protected** — without root it cannot be disabled, suspended, uninstalled for user 0 or hidden via ADB shell (verified: `pm disable-user` → `default`, `pm suspend` → `false`, `pm uninstall --user 0` → `DELETE_FAILED_INTERNAL_ERROR`, `pm hide` → `SecurityException`). Therefore OTA is disabled as far as possible without root: `ota_disable_automatic_update=1`, `com.oplus.romupdate` suspended, `com.oplus.ota` stopped; do not press "Download and install" manually.
@@ -363,6 +365,7 @@ These are known hardware/upstream limitations, not installation errors:
 ## Links
 
 - `conasg/pad2-os` — UEFI Shelf, pad2 scripts (`gpt-linux.py`, build‑*), blobs.
-- `conasg/pad2-linux` — 7.3 kernel for caihong.
+- `conasg/pad2-linux` - 7.3 kernel for caihong.
+- `Osilvfe/caihong-linux-rootfs` and `Osilvfe/linux` - 7.4 kernel and camera stack (libcamera/firmware/modules) used by the current configuration.
 - [Invoker89/oneplus-pad-2-kali-install](https://github.com/Invoker89/oneplus-pad-2-kali-install) — this repository: guide and build files (workflows, scripts, patches, kernel config and dongle firmware); per-unit data is not included.
 - Russian quick-start: [../README.md](../README.md); full Russian guide: [FULL.ru.md](FULL.ru.md).

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Comment=OnePlus Pad 2 camera with front/rear switch (SC820CS / SC1320CS)
+Exec=/usr/local/bin/camera-switch
+Icon=camera-photo
+Terminal=false
+Categories=Graphics;Photography;

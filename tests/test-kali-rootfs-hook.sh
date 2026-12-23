@@ -76,6 +76,21 @@ expect "synaptics two/three finger taps disabled" grep -Fq 'Option "TapButton2" 
 expect "synaptics two-finger scroll enabled" grep -Fq 'Option "VertTwoFingerScroll" "1"' "$TP"
 expect "synaptics pointer speed tuned" grep -Fq 'Option "AccelFactor" "0.07"' "$TP"
 
+# Camera app + panel refresh
+CAPP="$R/opt/caihong-camera-test/camera-switch.py"
+expect "camera app python present" test -s "$CAPP"
+expect "camera app switches to rear camera" grep -Fq 'camera@36' "$CAPP"
+expect "camera switch wrapper executable" test -x "$R/usr/local/bin/camera-switch"
+expect "gst camera wrapper executable" test -x "$R/usr/local/bin/gst-camera"
+expect "camera desktop shortcut" test -x "$R/home/kali/Desktop/camera.desktop"
+expect "camera system desktop file" test -s "$R/usr/share/applications/camera.desktop"
+expect "camera kernel compat service" test -s "$R/etc/systemd/system/caihong-kernel-compat.service"
+expect "camera kernel compat enabled" test "$(readlink "$R/etc/systemd/system/sysinit.target.wants/caihong-kernel-compat.service")" = "/etc/systemd/system/caihong-kernel-compat.service"
+expect "camera modules list contains camera modules" grep -Fq 'qcom-camera-icp-bps' "$R/opt/caihong-camera-test/caihong-modules.list"
+expect "ld.so config for camera libs" grep -Fq '/opt/caihong-camera-test/camera/lib' "$R/etc/ld.so.conf.d/caihong-camera-test.conf"
+expect "panel refresh script executable" test -x "$R/usr/local/bin/caihong-panel-refresh"
+expect "panel refresh autostart entry" test -s "$R/home/kali/.config/autostart/caihong-panel-refresh.desktop"
+
 # Onboard tray icon guard
 expect "onboard guard script executable" test -x "$R/usr/local/bin/onboard-panel-guard.sh"
 expect "onboard guard script restarts onboard" grep -Fq 'tray_icon_ok' "$R/usr/local/bin/onboard-panel-guard.sh"

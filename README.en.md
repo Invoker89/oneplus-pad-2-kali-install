@@ -34,6 +34,9 @@ This repository contains **everything in one place**: the guide, GitHub Actions 
 - Onboard on-screen keyboard starts minimized in the tray; a guard restarts it after Xfce panel restarts so the tray icon does not disappear.
 - Original OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard, touchpad pointer, one-finger tap = left click, bottom-right corner tap = right click, two-finger scroll; two/three-finger taps are disabled. Firmware KA026_A_1.5.2 is supported by scripts/patch-pogo-touchpad.py; the synaptics Xorg config is baked into the image.
 - Pad 2 settings are baked into `rootfs.img`: 40 % brightness at boot, stable dongle names (`wlanac`, `wlanac2`, `wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode, Wi-Fi powersave off, `us,ru` keyboard layout with Alt+Shift toggle.
+- Camera works: one **Camera** desktop icon opens a live preview with a front (SC820CS, 1632x1224) / rear (SC1320CS, 2104x1560) switch button. It uses Osilvfe's `7.4.0-g13eb708bbb65` kernel and `libcamera 0.7.2+caihong`; proprietary modules, firmware and libcamera live in the private `pad2-artifacts` release as `camera-stack.tar.gz` and are never committed to the public repository.
+- Default timezone is `Europe/Moscow` (MSK, UTC+3); after boot an Xfce autostart script re-initialises the inherited panel so the screen is not left black.
+- Offline time is restored by the userspace RTC offset service: PMK8550 `/dev/rtc0` is read-only (per `docs/SAFETY.md`) and the UTC delta is stored in `/var/lib/caihong-rtc/offset`.
 
 ## What you need
 
@@ -173,9 +176,9 @@ Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) k
 
 ## Limitations
 
-- The camera is not configured (per-unit profiles from your OTA are required; `build_camera=false` by default).
+- Camera works through the Osilvfe 7.4 stack; building an image requires `camera-stack.tar.gz` in the private `pad2-artifacts` release (proprietary blobs are not committed to the public repository).
 - USB-C DisplayPort alt-mode does not work.
-- There is no hardware RTC — time is synced over the network at boot.
+- The PMK8550 RTC is read-only; offline time is restored by the `caihong-rtc-offset` userspace service from the saved UTC offset, and synced over NTP when the network is available.
 - Sleep is disabled; charging together with a USB dongle requires a USB-C hub with PD.
 - Miracast to TV works, but our TV dongle shows noticeable lag; quality settings (720p/1080p, 5 GHz) do not remove it and there is no public dongle firmware — the dongle is not reflashed. Wired USB-C to HDMI/DP (DP alt-mode) does not work yet.
 - The `com.oplus.ota` package in OxygenOS 16 cannot be disabled without root; OTA updates are disabled as far as possible — do not start an update manually.
@@ -186,4 +189,4 @@ Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) k
 - [docs/FULL.ru.md](docs/FULL.ru.md) — full guide in Russian: layout, installation, ESP, 5 GHz Wi-Fi and dongles, OTA, limitations, rollback, troubleshooting.
 - [docs/FULL.en.md](docs/FULL.en.md) — full guide in English.
 - [docs/BUILD.ru.md](docs/BUILD.ru.md) — how the build works: workflows, input files, reproducibility (Russian).
-- [LICENSE](LICENSE) — GPL-2.0-only. Based on `conasg/pad2-os` and `conasg/pad2-linux`.
+- [LICENSE](LICENSE) — GPL-2.0-only. Based on `conasg/pad2-os`, `conasg/pad2-linux` and `Osilvfe/caihong-linux-rootfs` (7.4 kernel and camera stack).
