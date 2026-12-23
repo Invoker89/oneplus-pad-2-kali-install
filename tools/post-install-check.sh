@@ -169,6 +169,35 @@ else
   note "missing /etc/polkit-1/rules.d/50-nm-wifi-scan-kali.rules"
 fi
 
+echo "-- RTC / time persistence --"
+if [ -x /usr/libexec/caihong-rtc-offset ]; then
+  ok "caihong-rtc-offset helper present"
+else
+  bad "missing /usr/libexec/caihong-rtc-offset"
+fi
+state=$(systemctl is-enabled caihong-rtc-offset.service 2>/dev/null || true)
+[ "$state" = "enabled" ] && ok "caihong-rtc-offset.service enabled (restore on boot, save on stop)" || bad "caihong-rtc-offset.service is '$state' (expected enabled)"
+state=$(systemctl is-enabled caihong-rtc-offset-save.timer 2>/dev/null || true)
+[ "$state" = "enabled" ] && ok "caihong-rtc-offset-save.timer enabled (periodic NTP-synced save)" || bad "caihong-rtc-offset-save.timer is '$state' (expected enabled)"
+if [ -r /sys/class/rtc/rtc0/since_epoch ]; then
+  ok "PMK8550 RTC epoch readable read-only"
+else
+  note "PMK8550 RTC epoch not readable: /sys/class/rtc/rtc0/since_epoch"
+fi
+if [ -r /var/lib/caihong-rtc/offset ]; then
+  off=$(tr -d '[:space:]' < /var/lib/caihong-rtc/offset 2>/dev/null || true)
+  case "$off" in
+    ''|*[!0-9-]*) bad "saved RTC offset is not an integer: '$off'" ;;
+    *) ok "saved RTC offset present: ${off}s" ;;
+  esac
+else
+  note "saved RTC offset not written yet: /var/lib/caihong-rtc/offset"
+fi
+if command -v timedatectl >/dev/null 2>&1; then
+  sync_state=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)
+  [ "$sync_state" = "yes" ] && ok "system clock is NTP-synchronized" || note "system clock is not NTP-synchronized yet"
+fi
+
 echo "-- boot log noise --"
 dmesg_out=$(dmesg 2>/dev/null || true)
 if [ -z "$dmesg_out" ]; then
