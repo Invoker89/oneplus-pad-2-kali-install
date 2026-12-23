@@ -68,6 +68,13 @@ fi
 
 chroot "$R" systemctl set-default graphical.target >/dev/null 2>&1 || true
 
+# Local timezone (override with KALI_TIMEZONE=... in the build environment).
+KALI_TIMEZONE=${KALI_TIMEZONE:-Europe/Moscow}
+if [ -f "$R/usr/share/zoneinfo/$KALI_TIMEZONE" ]; then
+  ln -sf "/usr/share/zoneinfo/$KALI_TIMEZONE" "$R/etc/localtime"
+  printf '%s\n' "$KALI_TIMEZONE" > "$R/etc/timezone"
+fi
+
 # --- Pad 2 defaults baked into the image -----------------------------------
 
 # 1) Brightness: after a reboot systemd-backlight could restore the Xfce
