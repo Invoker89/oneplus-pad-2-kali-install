@@ -7,6 +7,8 @@ ConditionPathExists=/usr/share/caihong/splash.raw
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/caihong-splash-fb
+# Keep the splash on screen ~2 s before lightdm takes the display over.
+ExecStartPost=/bin/sleep 2
 RemainAfterExit=yes
 TimeoutStartSec=0
 
