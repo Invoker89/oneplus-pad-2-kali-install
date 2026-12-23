@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Caihong panel refresh
-Comment=Power-cycle the inherited internal panel after login
-Exec=/usr/local/bin/caihong-panel-refresh
-Terminal=false
-NoDisplay=true
-X-GNOME-Autostart-enabled=true
-OnlyShowIn=XFCE;

@@ -1,0 +1,10 @@
+[Unit]
+Description=Load remaining Caihong audio/DSP modules after display and network
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/caihong-camera-test/scripts/late-modules.sh
+
+[Install]
+WantedBy=multi-user.target

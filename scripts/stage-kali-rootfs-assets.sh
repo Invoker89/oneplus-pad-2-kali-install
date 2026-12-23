@@ -26,10 +26,13 @@ install -m 755 "$ROOT_DIR/scripts/camera/cam-caihong" "$DEST/cam-caihong"
 install -m 755 "$ROOT_DIR/scripts/camera/gst-camera" "$DEST/gst-camera"
 install -m 755 "$ROOT_DIR/scripts/camera/gst-camera-inspect" "$DEST/gst-camera-inspect"
 install -m 755 "$ROOT_DIR/scripts/camera/kernel-compat.sh" "$DEST/kernel-compat.sh"
+install -m 755 "$ROOT_DIR/scripts/camera/late-modules.sh" "$DEST/late-modules.sh"
 install -m 644 "$ROOT_DIR/config/kali/camera.desktop" "$DEST/camera.desktop"
 install -m 644 "$ROOT_DIR/config/kali/caihong-splash.service" "$DEST/caihong-splash.service"
 install -m 644 "$ROOT_DIR/config/kali/caihong-kernel-compat.service" "$DEST/caihong-kernel-compat.service"
+install -m 644 "$ROOT_DIR/config/kali/caihong-late-modules.service" "$DEST/caihong-late-modules.service"
 install -m 644 "$ROOT_DIR/config/kali/camera-modules.list" "$DEST/camera-modules.list"
+install -m 644 "$ROOT_DIR/config/kali/camera-modules-late.list" "$DEST/camera-modules-late.list"
 
 for f in miracast.desktop 50-nm-kali.rules 50-nm-wifi-scan-kali.rules \
          onboard-panel-guard.service 99-pad2-kali.gschema.override; do

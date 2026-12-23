@@ -1,0 +1,22 @@
+# Slower audio/DSP/IRIS modules; loaded after network/desktop startup.
+qcom_q6v5_pas
+fastrpc
+gunyah_wdt
+sc8547_cp
+videocc_sm8550
+qcom_iris
+pinctrl_sm8650_lpass_lpi
+soundwire_qcom
+snd_q6apm
+q6prm
+q6prm_clocks
+q6apm_dai
+q6apm_lpass_dais
+snd_soc_lpass_va_macro
+snd_soc_lpass_wsa_macro
+snd_soc_lpass_rx_macro
+snd_soc_lpass_tx_macro
+snd_soc_wcd939x_sdw
+snd_soc_wcd939x
+snd_soc_aw88261
+snd_soc_sc8280xp

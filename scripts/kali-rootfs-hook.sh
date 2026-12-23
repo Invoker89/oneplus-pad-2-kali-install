@@ -25,7 +25,8 @@ for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules 
          99-pad2-kali.gschema.override gnome-network-displays \
          camera-switch camera-switch.py cam-caihong gst-camera gst-camera-inspect \
          kernel-compat.sh camera.desktop caihong-kernel-compat.service \
-         camera-modules.list caihong-panel-refresh caihong-splash-fb \
+         camera-modules.list camera-modules-late.list late-modules.sh \
+         caihong-late-modules.service caihong-panel-refresh caihong-splash-fb \
          caihong-splash.service patch-pogo-keys.py; do
   if [ ! -s "$ASSETS/$f" ]; then
     echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
@@ -292,7 +293,13 @@ if [ -d "$ASSETS/camera-stack/opt" ]; then
 fi
 install -m 755 "$ASSETS/camera-switch.py" "$R/opt/caihong-camera-test/camera-switch.py"
 install -m 644 "$ASSETS/camera-modules.list" "$R/opt/caihong-camera-test/caihong-modules.list"
+install -m 644 "$ASSETS/camera-modules-late.list" "$R/opt/caihong-camera-test/caihong-modules-late.list"
 install -m 755 "$ASSETS/kernel-compat.sh" "$R/opt/caihong-camera-test/scripts/kernel-compat.sh"
+install -m 755 "$ASSETS/late-modules.sh" "$R/opt/caihong-camera-test/scripts/late-modules.sh"
+install -m 644 "$ASSETS/caihong-late-modules.service" \
+  "$R/etc/systemd/system/caihong-late-modules.service"
+ln -sfn /etc/systemd/system/caihong-late-modules.service \
+  "$R/etc/systemd/system/multi-user.target.wants/caihong-late-modules.service"
 install -m 755 "$ASSETS/camera-switch" "$R/usr/local/bin/camera-switch"
 install -m 755 "$ASSETS/cam-caihong" "$R/usr/local/bin/cam-caihong"
 install -m 755 "$ASSETS/gst-camera" "$R/usr/local/bin/gst-camera"
