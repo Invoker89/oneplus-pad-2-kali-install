@@ -1,5 +1,7 @@
-# Early roots needed before udev-trigger: display, input, Wi-Fi and camera.
-msm
+# Early roots needed before udev-trigger: input, Wi-Fi and camera.
+# msm is deliberately NOT here: it is loaded by caihong-splash-fb, so the
+# bootloader/efifb early splash stays on screen until userspace paints the
+# msm-stride splash instead of the panel going black at ~1.2 s.
 socinfo
 ramoops
 qcom_pd_mapper
