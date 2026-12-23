@@ -97,6 +97,8 @@ expect "boot splash script executable" test -x "$R/usr/local/sbin/caihong-splash
 expect "boot splash service exists" test -s "$R/etc/systemd/system/caihong-splash.service"
 expect "boot splash service enabled" test "$(readlink "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service")" = "/etc/systemd/system/caihong-splash.service"
 expect "vconsole setup masked for quiet splash" test "$(readlink "$R/etc/systemd/system/systemd-vconsole-setup.service")" = "/dev/null"
+expect "legacy 7.3 shell-back service masked" test "$(readlink "$R/etc/systemd/system/caihong-shell-back.service")" = "/dev/null"
+expect "legacy 7.3 skin-control service masked" test "$(readlink "$R/etc/systemd/system/caihong-skin-control.service")" = "/dev/null"
 expect "pogo key patch script staged" test -s "$T/pad2-os/rootfs/kali-assets/patch-pogo-keys.py"
 
 # Onboard tray icon guard

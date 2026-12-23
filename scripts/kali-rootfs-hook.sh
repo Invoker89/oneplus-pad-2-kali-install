@@ -106,7 +106,7 @@ install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants"
 cat > "$R/etc/systemd/system/brightness-init.service" <<'EOF'
 [Unit]
 Description=Set a readable backlight level at boot (50 %)
-After=local-fs.target systemd-udev-trigger.service
+After=local-fs.target systemd-udev-trigger.service caihong-splash.service
 Before=display-manager.service
 
 [Service]
@@ -318,6 +318,17 @@ install -m 644 "$ASSETS/caihong-splash.service" \
 install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants" "$R/usr/share/caihong"
 ln -sfn /etc/systemd/system/caihong-splash.service \
   "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service"
+# The 7.3-only skin-temperature stack (caihong-shell-back waits up to 90 s
+# for the missing shell_temp attribute, blocking multi-user.target). Mask it
+# for the 7.4 Osilvfe kernel.
+for u in caihong-shell-back.service caihong-skin-control.service; do
+  if [ -f "$R/etc/systemd/system/$u" ] && [ ! -L "$R/etc/systemd/system/$u" ]; then
+    mv "$R/etc/systemd/system/$u" "$R/etc/systemd/system/$u.disabled-for-7.4"
+  fi
+  rm -f "$R/etc/systemd/system/$u" \
+    "$R/etc/systemd/system/multi-user.target.wants/$u"
+  ln -sfn /dev/null "$R/etc/systemd/system/$u"
+done
 ln -sfn /dev/null "$R/etc/systemd/system/systemd-vconsole-setup.service"
 rm -f "$R/etc/systemd/system/getty.target.wants/getty@tty1.service"
 if [ -f "$R/opt/caihong-camera-test/splash.raw" ]; then
