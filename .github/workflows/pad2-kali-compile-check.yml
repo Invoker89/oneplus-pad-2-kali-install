@@ -1,0 +1,210 @@
+# Compile-only CI guard for the Caihong 7.3 kernel + camera stack + libcamera.
+# Unlike pad2-kali-build / pad2-kali-native-esp this workflow:
+#   - needs NO per-unit blobs, GPT images, Bluetooth address or SSH keys;
+#   - NEVER writes to Releases and NEVER flashes anything (offline CI runner only);
+#   - compiles kernel Image, DTB, all camera .ko modules and libcamera on an arm64 runner,
+#     then checks architecture, config symbols, vermagic strings and shared-library deps.
+# Runs manually (workflow_dispatch) and on PRs touching kernel/camera build scripts.
+name: pad2-kali-compile-check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'config/camera-7.3.fragment'
+      - 'config/usb-dongles.fragment'
+      - 'scripts/patch-camera-73.py'
+      - 'scripts/patch-kernel-logs.py'
+      - 'scripts/patch-pogo-touchpad.py'
+      - 'scripts/build-libcamera-caihong.sh'
+      - 'scripts/fetch-camera-firmware.sh'
+      - '.github/workflows/pad2-kali-compile-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pad2-kali-compile-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compile-check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check out pad2-os (pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: conasg/pad2-os
+          ref: a708a8d14ac324f2520cc2a8421ded1690f2dea0
+          path: pad2-os
+
+      - name: Fetch the pinned kernel source
+        run: |
+          set -euo pipefail
+          commit=$(sed -n 's/^KERNEL_COMMIT=//p' pad2-os/kernel.lock)
+          test -n "$commit"
+          git init -q pad2-linux
+          git -C pad2-linux remote add origin https://github.com/conasg/pad2-linux.git
+          fetched=0
+          for attempt in 1 2 3 4; do
+            if git -C pad2-linux fetch --depth 1 --no-tags origin "$commit"; then
+              fetched=1
+              break
+            fi
+            echo "pad2-linux fetch attempt $attempt failed; retrying in 20s" >&2
+            sleep 20
+          done
+          test "$fetched" = 1
+          git -C pad2-linux checkout -q --detach FETCH_HEAD
+          test "$(git -C pad2-linux rev-parse HEAD)" = "$commit"
+          echo "pad2-linux $commit"
+
+      - name: Install host dependencies (kernel + libcamera)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3 binutils dosfstools mtools e2fsprogs device-tree-compiler \
+            cpio kmod xz-utils zstd curl ca-certificates file libdigest-sha-perl \
+            clang lld llvm make bc bison flex libelf-dev libdw-dev libssl-dev dwarves \
+            rsync lz4 zlib1g-dev imagemagick \
+            meson ninja-build pkg-config python3-yaml python3-jinja2 python3-ply python3-packaging \
+            libglib2.0-dev libgnutls28-dev libudev-dev libyaml-dev libevent-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          command -v python3 dtc clang make bc bison flex depmod meson ninja
+
+      - name: Apply kernel config fragments and camera patch
+        run: |
+          set -euo pipefail
+          f=pad2-linux/arch/arm64/configs/caihong_defconfig
+          test -f "$f"
+          cat config/usb-dongles.fragment >> "$f"
+          python3 scripts/patch-kernel-logs.py pad2-linux
+          python3 scripts/patch-pogo-touchpad.py pad2-linux
+          cat config/camera-7.3.fragment >> "$f"
+          python3 scripts/patch-camera-73.py pad2-linux
+          git -C pad2-linux diff --stat | tail -n 5
+
+      - name: Restore cached kernel build (isolated compile-check cache)
+        id: kernel-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: pad2-os/out/kernel
+          key: caihong-compile-check-v1-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'config/camera-7.3.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py', 'scripts/patch-camera-73.py') }}
+          restore-keys: caihong-compile-check-v1-
+
+      - name: Build pad2-linux kernel + DTB + modules from source
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          KERNEL_DIR="$GITHUB_WORKSPACE/pad2-linux" \
+          bash pad2-os/scripts/build/build-kernel.sh "$GITHUB_WORKSPACE/pad2-os/out/kernel"
+        working-directory: ${{ github.workspace }}
+
+      - name: Verify kernel Image, DTB, config and all camera modules
+        run: |
+          set -euo pipefail
+          KOUT=pad2-os/out/kernel
+          test -s "$KOUT/Image"
+          test -s "$KOUT/sm8650-oneplus-caihong.dtb"
+          test -f "$KOUT/config"
+          test -d "$KOUT/modroot/lib/modules"
+          want=$(sed -n 's/^KERNEL_COMMIT=//p' pad2-os/kernel.lock)
+          test "$(cat "$KOUT/kernel-commit")" = "$want"
+          rel=$(cat "$KOUT/kernelrelease")
+          echo "kernelrelease=$rel (cache-hit=${{ steps.kernel-cache.outputs.cache-hit }})"
+
+          python3 - <<'PY'
+          dtb = open('pad2-os/out/kernel/sm8650-oneplus-caihong.dtb', 'rb').read(4)
+          assert dtb == b'\xd0\x0d\xfe\xed', f'bad DTB magic: {dtb!r}'
+          img = open('pad2-os/out/kernel/Image', 'rb').read(64)
+          assert img[56:60] == b'ARM\x64', f'bad ARM64 Image magic: {img[56:60]!r}'
+          print('Image ARM64 magic and DTB FDT magic OK')
+          PY
+
+          cfg="$KOUT/config"
+          grep -q '^CONFIG_VIDEO_QCOM_CAMSS=y$' "$cfg"
+          grep -q '^CONFIG_VIDEO_QCOM_CAMERA_ICP=m$' "$cfg"
+          grep -q '^CONFIG_QCOM_CAMERA_ICP=m$' "$cfg"
+          grep -q '^CONFIG_VIDEO_SC1320CS=m$' "$cfg"
+          grep -q '^CONFIG_VIDEO_SC820CS=m$' "$cfg"
+          grep -q '^CONFIG_VIDEO_GT9772=m$' "$cfg"
+          grep -q '^CONFIG_I2C_QCOM_CCI=y$' "$cfg"
+          grep -q '^CONFIG_GENERIC_PHY_MIPI_DPHY=y$' "$cfg"
+          echo "Camera config symbols OK"
+
+          : > /tmp/modules-manifest.txt
+          for mod in sc820cs sc1320cs gt9772 qcom-camera-icp-bps qcom_camera_icp; do
+            f=$(find "$KOUT/modroot/lib/modules" \( -name "$mod.ko" -o -name "$mod.ko.zst" \) | head -1)
+            if [ -z "$f" ]; then
+              echo "::error::Missing camera module in modroot: $mod"
+              exit 1
+            fi
+            case "$f" in
+              *.zst) zstd -dc "$f" > /tmp/check-mod.ko ;;
+              *) cp -f "$f" /tmp/check-mod.ko ;;
+            esac
+            if ! strings /tmp/check-mod.ko | grep -qF "$rel"; then
+              echo "::error::Module $mod vermagic does not contain kernelrelease $rel"
+              strings /tmp/check-mod.ko | grep -E 'vermagic' || true
+              exit 1
+            fi
+            sha=$(sha256sum "$f" | awk '{print $1}')
+            size=$(stat -c %s "$f")
+            printf '| %s | %s | %s |\n' "$mod" "$size" "$sha" >> /tmp/modules-manifest.txt
+          done
+          echo "All 5 camera modules present with matching vermagic"
+
+      - name: Build Caihong libcamera from public source and verify ARM64 outputs
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/camera-libcamera"
+          rm -rf "$STAGE"
+          bash scripts/build-libcamera-caihong.sh "$STAGE"
+          P="$STAGE/opt/caihong-camera-test/camera"
+          for f in "$P/lib/libcamera.so.0.7.2" "$P/lib/libcamera-base.so.0.7.2" \
+                   "$P/lib/gstreamer-1.0/libgstlibcamera.so" "$P/bin/cam"; do
+            test -s "$f"
+            readelf -h "$f" | grep -q 'Machine:.*AArch64'
+          done
+          for so in "$P/lib/libcamera.so.0.7.2" "$P/lib/libcamera-base.so.0.7.2" \
+                    "$P/lib/gstreamer-1.0/libgstlibcamera.so"; do
+            if ldd "$so" | grep -q 'not found'; then
+              echo "::error::Unresolved runtime libraries in $so"
+              ldd "$so"
+              exit 1
+            fi
+          done
+          sha256sum "$P/lib/libcamera.so.0.7.2" "$P/lib/gstreamer-1.0/libgstlibcamera.so" "$P/bin/cam" \
+            > /tmp/libcamera-manifest.txt
+          echo "libcamera ARM64 binaries and runtime dependencies OK"
+
+      - name: Write compile-check summary (no binaries uploaded)
+        run: |
+          set -euo pipefail
+          KOUT=pad2-os/out/kernel
+          rel=$(cat "$KOUT/kernelrelease")
+          {
+            echo "## Caihong 7.3 camera kernel + libcamera compile check: PASSED"
+            echo ""
+            echo "- Runner: \`ubuntu-24.04-arm\` (native aarch64 compilation)."
+            echo "- Cache hit: \`${{ steps.kernel-cache.outputs.cache-hit }}\`."
+            echo "- kernelrelease: \`$rel\`"
+            echo "- No Releases or images were published; this job only verifies compilation."
+            echo ""
+            echo "### Kernel & DTB SHA-256"
+            echo '```'
+            sha256sum "$KOUT/Image" "$KOUT/sm8650-oneplus-caihong.dtb"
+            echo '```'
+            echo "### Camera modules (size bytes, sha256)"
+            echo "| Module | Size (B) | SHA-256 |"
+            echo "|---|---:|---|"
+            cat /tmp/modules-manifest.txt
+            echo "### libcamera SHA-256"
+            echo '```'
+            cat /tmp/libcamera-manifest.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
