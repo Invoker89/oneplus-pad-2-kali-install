@@ -276,7 +276,8 @@ FILES_SHA256 = {
     "drivers/media/platform/qcom/camss/camss.c": "27ab33689a4c9cdeaec9e0a9295d80fc142e7741fa314d3d845f87cd323277dd",
     "drivers/media/platform/qcom/camss/camss.h": "fa138856b079ecaf1ed4a6c63de2a1a578d5c8062adaac666de57383ac09d9a7",
     "drivers/remoteproc/qcom_camera_icp_bps.h": "2c4785acb7ad55ffa00354c725308eb7a4b0e38419fa7525212768fa3dafe7d2",
-    "drivers/remoteproc/qcom_camera_icp_main.c": "cddcc864930b7e72aeda465c780cc419bc2c94e43e55f1b58d6f695fcf1757f3"
+    "drivers/remoteproc/qcom_camera_icp_main.c": "cddcc864930b7e72aeda465c780cc419bc2c94e43e55f1b58d6f695fcf1757f3",
+    "include/linux/remoteproc/qcom_camera_icp.h": "02bd119f8ad4e380c5cb477b31088acc244b362d8c8dc60e7794a3c0a0939f93"
 }
 
 def fetch_sources(cache_dir):

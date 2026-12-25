@@ -345,7 +345,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq meson ninja-build pkg-config \
-            python3-yaml python3-jinja2 libglib2.0-dev libgnutls28-dev libudev-dev \
+            python3-yaml python3-jinja2 python3-ply python3-packaging \
+            libglib2.0-dev libgnutls28-dev libudev-dev libyaml-dev libevent-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev
           bash scripts/build-libcamera-caihong.sh pad2-os/rootfs/kali-assets/camera-libcamera
           bash scripts/fetch-camera-firmware.sh pad2-os/rootfs/kali-assets/camera-firmware
