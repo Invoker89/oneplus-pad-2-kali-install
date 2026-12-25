@@ -93,6 +93,8 @@ Writing the GPT is done from the shell of the UEFI Shelf initramfs (USB-gadget n
 3. `blockdev --rereadpt` (or `partx -u`), read both ranges back — sha256 must match;
 4. `reboot -f bootloader`; if ABL refuses, do a hard reset.
 
+> **Important — UFS block letters change across boots:** inside booted Kali, the internal UFS disk letter **can change between boots** (`sda` ↔ `sdb`: an 8‑MB service LUN may become `/dev/sda` while the 472‑GB user UFS becomes `/dev/sdb`, or vice versa). Never hardcode `/dev/sda16` in scripts or manual commands inside Kali: always resolve the ESP via **`/dev/disk/by-label/PAD2ESP`** (or `findfs LABEL=PAD2ESP`) and verify its partition size (`537899008` bytes) and contents before writing. The UEFI Shelf initramfs shell has its own naming — check `/proc/partitions` and `blockdev --getss --getsz` (logical sector `4096` expected).
+
 ## Installation
 
 ### 1. Flash rootfs and ESP (fastboot)

@@ -1,5 +1,8 @@
 #!/usr/bin/python3
+import fcntl
 import os
+import subprocess
+import sys
 os.environ.setdefault("GST_PLUGIN_PATH", "/opt/caihong-camera-test/camera/lib/gstreamer-1.0")
 os.environ.setdefault("LD_LIBRARY_PATH", "/opt/caihong-camera-test/camera/lib")
 
@@ -164,6 +167,41 @@ class CameraWindow(Gtk.Window):
         Gtk.main_quit()
 
 
+def acquire_single_instance_lock(lock_path="/tmp/caihong-camera-switch.lock"):
+    """Non-blocking advisory lock so two windows never compete for the same sensor.
+    Returns an open fd (kept alive by caller for process lifetime) or None if already locked.
+    """
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
+    try:
+        os.chmod(lock_path, 0o666)
+    except OSError:
+        pass
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _focus_existing_window():
+    for cmd in (
+        ["wmctrl", "-a", "Камера OnePlus Pad 2"],
+        ["xdotool", "search", "--name", "Камера OnePlus Pad 2", "windowactivate"],
+    ):
+        try:
+            r = subprocess.run(cmd, timeout=2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if r.returncode == 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 if __name__ == "__main__":
+    _lock_fd = acquire_single_instance_lock()
+    if _lock_fd is None:
+        _focus_existing_window()
+        sys.exit(0)
     win = CameraWindow()
     Gtk.main()
