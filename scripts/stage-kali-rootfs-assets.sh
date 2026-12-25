@@ -19,6 +19,8 @@ install -m 755 "$ROOT_DIR/scripts/onboard-panel-guard.sh" "$DEST/onboard-panel-g
 install -m 755 "$ROOT_DIR/scripts/pad2-miracast.sh" "$DEST/pad2-miracast"
 install -m 755 "$ROOT_DIR/scripts/caihong-panel-refresh.sh" "$DEST/caihong-panel-refresh"
 install -m 755 "$ROOT_DIR/scripts/caihong-splash-fb.sh" "$DEST/caihong-splash-fb"
+install -m 755 "$ROOT_DIR/scripts/x-boot-splash.py" "$DEST/x-boot-splash"
+install -m 755 "$ROOT_DIR/scripts/caihong-x-watch.py" "$DEST/caihong-x-watch.py"
 install -m 755 "$ROOT_DIR/scripts/patch-pogo-keys.py" "$DEST/patch-pogo-keys.py"
 install -m 755 "$ROOT_DIR/scripts/camera/camera-switch" "$DEST/camera-switch"
 install -m 755 "$ROOT_DIR/scripts/camera/camera-switch.py" "$DEST/camera-switch.py"

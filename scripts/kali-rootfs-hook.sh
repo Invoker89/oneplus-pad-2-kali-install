@@ -27,6 +27,7 @@ for f in onboard-panel-guard.sh pad2-miracast miracast.desktop 50-nm-kali.rules 
          kernel-compat.sh camera.desktop caihong-kernel-compat.service \
          camera-modules.list camera-modules-late.list late-modules.sh \
          caihong-late-modules.service caihong-panel-refresh caihong-splash-fb \
+         x-boot-splash caihong-x-watch.py \
          caihong-splash.service patch-pogo-keys.py; do
   if [ ! -s "$ASSETS/$f" ]; then
     echo "kali rootfs hook: missing staged asset: $ASSETS/$f" >&2
@@ -58,6 +59,10 @@ if [ -x "$R/usr/sbin/lightdm" ]; then
   mkdir -p "$R/etc/lightdm/lightdm.conf.d"
   printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$USER_NAME" \
     > "$R/etc/lightdm/lightdm.conf.d/10-caihong-autologin.conf"
+  # Keep X on the same VT1 (no VT1->VT7 switch gap) and paint splash on X root before session windows map.
+  # Note: minimum-vt belongs in [LightDM]; in [Seat:*] LightDM ignores it as unknown option.
+  printf '[LightDM]\nminimum-vt=1\n\n[Seat:*]\ndisplay-setup-script=/usr/local/sbin/x-boot-splash\n' \
+    > "$R/etc/lightdm/lightdm.conf.d/20-boot-splash-root.conf"
   chroot "$R" systemctl enable lightdm >/dev/null 2>&1 || true
 elif [ -x "$R/usr/sbin/gdm3" ] || [ -x "$R/usr/sbin/gdm" ]; then
   mkdir -p "$R/etc/gdm3"
@@ -336,13 +341,16 @@ install -m 644 "$ASSETS/caihong-kernel-compat.service" \
   "$R/etc/systemd/system/caihong-kernel-compat.service"
 ln -sfn /etc/systemd/system/caihong-kernel-compat.service \
   "$R/etc/systemd/system/sysinit.target.wants/caihong-kernel-compat.service"
-# Boot splash repaint (msm stride 12032) + keep console text off the panel.
+# Boot splash repaint (msm stride 12032) early in sysinit + no VT switch to VT7 in X.
 install -m 755 "$ASSETS/caihong-splash-fb" "$R/usr/local/sbin/caihong-splash-fb"
+install -m 755 "$ASSETS/x-boot-splash" "$R/usr/local/sbin/x-boot-splash"
+install -m 755 "$ASSETS/caihong-x-watch.py" "$R/usr/local/sbin/caihong-x-watch.py"
 install -m 644 "$ASSETS/caihong-splash.service" \
   "$R/etc/systemd/system/caihong-splash.service"
-install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants" "$R/usr/share/caihong"
+install -d -m 755 "$R/etc/systemd/system/multi-user.target.wants" \
+  "$R/etc/systemd/system/sysinit.target.wants" "$R/usr/share/caihong"
 ln -sfn /etc/systemd/system/caihong-splash.service \
-  "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service"
+  "$R/etc/systemd/system/sysinit.target.wants/caihong-splash.service"
 # The 7.3-only skin-temperature stack (caihong-shell-back waits up to 90 s
 # for the missing shell_temp attribute, blocking multi-user.target). Mask it
 # for the 7.4 Osilvfe kernel.
@@ -355,9 +363,47 @@ for u in caihong-shell-back.service caihong-skin-control.service; do
   ln -sfn /dev/null "$R/etc/systemd/system/$u"
 done
 ln -sfn /dev/null "$R/etc/systemd/system/systemd-vconsole-setup.service"
+# Keep Plymouth out of the handoff (it only added a ~1.3 s deactivate stall and black frames),
+# and mask legacy boot helpers that grab the screen or screenshot X with xwd during splash.
+for u in plymouth.service plymouth-start.service plymouth-quit.service \
+         plymouth-quit-wait.service plymouth-read-write.service caihong-plymouth.service \
+         caihong-boot-snapshots.service fb-keepopen.service; do
+  rm -f "$R/etc/systemd/system/$u" \
+    "$R/etc/systemd/system/sysinit.target.wants/$u" \
+    "$R/etc/systemd/system/multi-user.target.wants/$u" \
+    "$R/etc/systemd/system/graphical.target.wants/$u"
+  ln -s /dev/null "$R/etc/systemd/system/$u"
+done
 rm -f "$R/etc/systemd/system/getty.target.wants/getty@tty1.service"
 if [ -f "$R/opt/caihong-camera-test/splash.raw" ]; then
   install -m 644 "$R/opt/caihong-camera-test/splash.raw" "$R/usr/share/caihong/splash.raw"
+fi
+# Pre-bake packed BGRX rows (3000*4 bytes) from the same splash.raw so X root shows the exact same picture.
+if [ -f "$R/usr/share/caihong/splash.raw" ]; then
+  python3 - "$R/usr/share/caihong/splash.raw" \
+    "$R/usr/share/caihong/root-splash-3000x2120.bgrx" <<'EOF_BGRX'
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+w, h = 3000, 2120
+packed = w * 4
+stride = 12032
+data = open(src, 'rb').read()
+out = bytearray(packed * h)
+if len(data) >= stride * h:
+    src_stride = stride
+else:
+    src_stride = min(len(data) // h if h and len(data) >= h else packed, packed)
+for y in range(h):
+    off = y * src_stride
+    row = data[off:off + packed]
+    if len(row) < packed:
+        row = row + b'\x00' * (packed - len(row))
+    out[y * packed:(y + 1) * packed] = row
+with open(dst, 'wb') as f:
+    f.write(out)
+EOF_BGRX
+  chmod 644 "$R/usr/share/caihong/root-splash-3000x2120.bgrx"
 fi
 if [ -f "$ASSETS/patch-pogo-keys.py" ] && [ -f "$R/opt/caihong-camera-test/modules-7.4/7.4.0-g13eb708bbb65/kernel/drivers/input/keyboard/oneplus_pogo.ko" ]; then
   python3 "$ASSETS/patch-pogo-keys.py" \

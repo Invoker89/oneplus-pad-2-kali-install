@@ -7,7 +7,9 @@ ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-mkdir -p "$T/bin" "$T/root/etc/sudoers.d" "$T/root/etc/systemd/system" "$T/root/usr/local/sbin"
+mkdir -p "$T/bin" "$T/root/etc/sudoers.d" "$T/root/etc/systemd/system" "$T/root/usr/local/sbin" "$T/root/usr/sbin"
+printf '#!/bin/sh\nexit 0\n' > "$T/root/usr/sbin/lightdm"
+chmod 755 "$T/root/usr/sbin/lightdm"
 cat > "$T/bin/chroot" <<'EOF'
 #!/usr/bin/env bash
 root=$1
@@ -28,6 +30,15 @@ mkdir -p "$T/pad2-os"
 printf '#!/bin/sh\necho fake-gnome-network-displays\n' > "$T/fake-gnd"
 PATH="$T/bin:$PATH" bash "$ROOT_DIR/scripts/stage-kali-rootfs-assets.sh" \
   "$T/pad2-os" "$T/fake-gnd" >/dev/null
+# Synthetic msm-stride splash.raw so the hook also stages the packed X root splash buffer.
+mkdir -p "$T/pad2-os/rootfs/kali-assets/camera-stack/opt/caihong-camera-test"
+python3 - "$T/pad2-os/rootfs/kali-assets/camera-stack/opt/caihong-camera-test/splash.raw" <<'EOF_SPLASH'
+import sys
+row, wrow, h = 12032, 12000, 2120
+block = b'\x10\x20\x30\x00' * (wrow // 4) + b'\x00' * (row - wrow)
+with open(sys.argv[1], 'wb') as f:
+    f.write(block * h)
+EOF_SPLASH
 PATH="$T/bin:$PATH" bash "$ROOT_DIR/scripts/kali-rootfs-hook.sh" \
   "$T/root" "$T/pad2-os" >/dev/null
 
@@ -95,7 +106,16 @@ expect "panel refresh script executable (manual fallback)" test -x "$R/usr/local
 expect "no automatic panel-refresh blink at login" test ! -e "$R/home/kali/.config/autostart/caihong-panel-refresh.desktop"
 expect "boot splash script executable" test -x "$R/usr/local/sbin/caihong-splash-fb"
 expect "boot splash service exists" test -s "$R/etc/systemd/system/caihong-splash.service"
-expect "boot splash service enabled" test "$(readlink "$R/etc/systemd/system/multi-user.target.wants/caihong-splash.service")" = "/etc/systemd/system/caihong-splash.service"
+expect "boot splash service enabled early in sysinit" test "$(readlink "$R/etc/systemd/system/sysinit.target.wants/caihong-splash.service")" = "/etc/systemd/system/caihong-splash.service"
+expect "boot splash service has no artificial sleep" grep -Fq 'WantedBy=sysinit.target' "$R/etc/systemd/system/caihong-splash.service"
+expect "x-boot-splash root painter executable" test -x "$R/usr/local/sbin/x-boot-splash"
+expect "caihong-x-watch helper executable" test -x "$R/usr/local/sbin/caihong-x-watch.py"
+expect "packed root splash .bgrx staged" test "$(stat -c %s "$R/usr/share/caihong/root-splash-3000x2120.bgrx")" = "25440000"
+expect "lightdm minimum-vt=1 set in [LightDM]" grep -Fq 'minimum-vt=1' "$R/etc/lightdm/lightdm.conf.d/20-boot-splash-root.conf"
+expect "lightdm display-setup-script set" grep -Fq 'display-setup-script=/usr/local/sbin/x-boot-splash' "$R/etc/lightdm/lightdm.conf.d/20-boot-splash-root.conf"
+expect "plymouth-start masked for splash handoff" test "$(readlink "$R/etc/systemd/system/plymouth-start.service")" = "/dev/null"
+expect "caihong-plymouth masked for splash handoff" test "$(readlink "$R/etc/systemd/system/caihong-plymouth.service")" = "/dev/null"
+expect "boot snapshotter masked for splash" test "$(readlink "$R/etc/systemd/system/caihong-boot-snapshots.service")" = "/dev/null"
 expect "vconsole setup masked for quiet splash" test "$(readlink "$R/etc/systemd/system/systemd-vconsole-setup.service")" = "/dev/null"
 expect "legacy 7.3 shell-back service masked" test "$(readlink "$R/etc/systemd/system/caihong-shell-back.service")" = "/dev/null"
 expect "legacy 7.3 skin-control service masked" test "$(readlink "$R/etc/systemd/system/caihong-skin-control.service")" = "/dev/null"

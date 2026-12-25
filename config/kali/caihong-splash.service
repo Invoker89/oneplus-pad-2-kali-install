@@ -1,16 +1,15 @@
 [Unit]
 Description=Kali boot splash on the msm framebuffer
-After=systemd-udevd.service local-fs.target
-Before=display-manager.service lightdm.service brightness-init.service
+DefaultDependencies=no
+After=local-fs-pre.target
+Before=sysinit.target lightdm.service
 ConditionPathExists=/usr/share/caihong/splash.raw
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/caihong-splash-fb
-# Keep the splash on screen ~2 s before lightdm takes the display over.
-ExecStartPost=/bin/sleep 2
 RemainAfterExit=yes
-TimeoutStartSec=0
+TimeoutStartSec=15
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target
