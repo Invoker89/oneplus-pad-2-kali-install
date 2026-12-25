@@ -170,11 +170,13 @@ jobs:
             test -s "$f"
             readelf -h "$f" | grep -q 'Machine:.*AArch64'
           done
+          # On target rootfs /opt/caihong-camera-test/camera/lib is in ld.so.conf.d and wrappers' LD_LIBRARY_PATH;
+          # in CI staging dir we mirror the exact same LD_LIBRARY_PATH for dependency resolution.
           for so in "$P/lib/libcamera.so.0.7.2" "$P/lib/libcamera-base.so.0.7.2" \
-                    "$P/lib/gstreamer-1.0/libgstlibcamera.so"; do
-            if ldd "$so" | grep -q 'not found'; then
-              echo "::error::Unresolved runtime libraries in $so"
-              ldd "$so"
+                    "$P/lib/gstreamer-1.0/libgstlibcamera.so" "$P/bin/cam"; do
+            if env LD_LIBRARY_PATH="$P/lib" ldd "$so" | grep -q 'not found'; then
+              echo "::error::Unresolved runtime libraries in $so (with LD_LIBRARY_PATH=$P/lib)"
+              env LD_LIBRARY_PATH="$P/lib" ldd "$so"
               exit 1
             fi
           done
