@@ -97,8 +97,9 @@ echo "-- camera / visual --"
 for f in /usr/local/bin/camera-switch /opt/caihong-camera-test/camera-switch.py \
          /opt/caihong-camera-test/camera/lib/libcamera.so.0.7.2 \
          /opt/caihong-camera-test/camera/lib/gstreamer-1.0/libgstlibcamera.so \
-         /opt/caihong-camera-test/fw-7.4/qcom/sm8650/CAMERA_ICP.mbn \
-         /opt/caihong-camera-test/modules-7.4/7.4.0-g13eb708bbb65/modules.dep \
+         /usr/lib/firmware/qcom/sm8650/CAMERA_ICP.mbn \
+         /usr/lib/firmware/qcom/sm8650/bps-striping-bggr10-nv12-1632x1224.bin \
+         /usr/lib/firmware/qcom/sm8650/bps-striping-bggr10-nv12-2104x1560.bin \
          /usr/share/applications/camera.desktop \
          "/home/$USER_NAME/Desktop/camera.desktop" \
          /usr/local/bin/caihong-panel-refresh; do
@@ -113,15 +114,17 @@ if dpkg -s gstreamer1.0-gtk3 >/dev/null 2>&1; then
 else
   bad "gstreamer1.0-gtk3 package is not installed (camera app needs gtksink)"
 fi
-if [ "$(uname -r)" = "7.4.0-g13eb708bbb65" ]; then
-  for m in qcom_camera_icp qcom_camera_icp_bps qcom_camss sc1320cs sc820cs gt9772; do
+case "$(uname -r)" in
+  *caihong*|7.4.0-g13eb708bbb65)
+  for m in qcom_camera_icp sc1320cs sc820cs gt9772; do
     if grep -qs "^${m} " /proc/modules; then
       ok "camera module loaded: $m"
     else
-      note "camera module not loaded: $m (open the Camera app or check caihong-kernel-compat.service)"
+      note "camera module not loaded: $m (open the Camera app; modules ship inside initramfs)"
     fi
   done
-fi
+  ;;
+esac
 
 echo "-- boot splash / desktop --"
 for f in /usr/local/sbin/caihong-splash-fb /etc/systemd/system/caihong-splash.service \

@@ -1,6 +1,10 @@
 #!/bin/sh
-# Select firmware and load modules matching the running kernel.
-# Runs early (before udev-trigger) when booted with the Osilvfe 7.4 camera kernel.
+# Camera stack on caihong:
+# - On 7.3 kernels the ported camera modules are shipped inside the initramfs and
+#   loaded automatically by udev/modalias, and the firmware comes from rootfs
+#   /usr/lib/firmware (merged into tmpfs by initramfs init). Do NOT overwrite
+#   firmware here (OTA CAMERA_ICP.mbn differs from the BPS-compatible build).
+# - On the legacy Osilvfe 7.4 kernel keep the original modules/firmware handoff.
 BASE=/opt/caihong-camera-test
 K=$(uname -r)
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -12,9 +16,5 @@ if [ "$K" = "7.4.0-g13eb708bbb65" ]; then
         case "$m" in ''|\#*) continue ;; esac
         modprobe "$m" >/dev/null 2>&1 || true
     done < "$BASE/caihong-modules.list"
-else
-    if [ -d "$BASE/backup-fw" ]; then
-        cp -a "$BASE/backup-fw/." /usr/lib/firmware/ 2>/dev/null || true
-    fi
 fi
 exit 0

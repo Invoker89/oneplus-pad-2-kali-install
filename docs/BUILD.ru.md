@@ -18,8 +18,9 @@
 ## Как устроена сборка
 
 ```
-conasg/pad2-os + conasg/pad2-linux (pinned)
-Osilvfe/caihong-linux-rootfs + Osilvfe/linux (стек камеры 7.4, приватный camera-stack.tar.gz)
+conasg/pad2-os + conasg/pad2-linux (pinned 7.3)
+Osilvfe/linux (GPL-драйверы камеры 7.4, скачиваются по закреплённому SHA с проверкой SHA-256)
+Osilvfe/libcamera (исходники libcamera 0.7.2+caihong) + Osilvfe/caihong-linux-rootfs (прошивки ICP/BPS)
         │
         ▼
 Invoker89/oneplus-pad-2-kali-install (публичный шаблон) ──► ваша приватная копия
@@ -214,13 +215,16 @@ bash tools/download-release.sh --repo <ваш-ник>/my-pad2-kali --run-id <run
 | `kali_packages` | `kali-linux-default,kali-desktop-xfce,xfce4-xkb-plugin,xserver-xorg-input-synaptics,onboard,x11-utils,gnome-network-displays,dnsmasq-base,nftables,iptables,avahi-daemon,xdg-desktop-portal,xdg-desktop-portal-gtk,xdg-desktop-portal-xapp,gstreamer1.0-plugins-good,gstreamer1.0-plugins-bad,gstreamer1.0-plugins-ugly,gstreamer1.0-libav,gstreamer1.0-tools,gstreamer1.0-pipewire,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xinput,imagemagick,gir1.2-gstreamer-1.0,gir1.2-gst-plugins-base-1.0,gstreamer1.0-gtk3` | Пакеты Kali (базовые pad2‑os компоненты добавляются автоматически) |
 | `kali_gib` | `180` | Планируемый размер раздела `linux` в ГиБ (меняет будущий GPT, сам планшет не трогает) |
 | `kali_rootfs_size` | `16G` | Размер файла `rootfs.img` (на первом запуске Kali расширяется до всего раздела `linux`) |
-| `build_camera` | `false` | Устаревший параметр upstream-камеры pad2-os; в этой конфигурации камера ставится из приватного `camera-stack.tar.gz` (см. ниже) и отдельного включения не требует |
+| `build_camera` | `false` | Устаревший параметр upstream-камеры pad2-os; камера ставится автоматически на этапе сборки ядра и rootfs (см. ниже) |
 | `publish_release` | `true` | Положить результаты в релиз `pad2-artifacts` вашей приватной копии |
 | `kali_mirror` | `https://kali.download/kali` | Зеркало или снимок Kali (URL); можно указать свой snapshot‑репозиторий |
 
 Перед сборкой rootfs workflow отдельным шагом собирает пропатченный `gnome-network-displays` в контейнере `kalilinux/kali-rolling` (`scripts/build-pad2-miracast.sh`), а `scripts/stage-kali-rootfs-assets.sh` раскладывает хук и ассеты в `pad2-os`. Затем проверяется, что в `rootfs.img` действительно лежат конфиг тачпада, Miracast‑бинарник/обёртка/polkit‑правило и файлы Onboard.
 
-Для камеры используется приватный ассет `camera-stack.tar.gz` в релизе `pad2-artifacts` (проприетарные модули/прошивки/libcamera и файлы `esp/` из стека Osilvfe 7.4; в публичный репозиторий они не коммитятся). Workflow `pad2-kali-build` скачивает его (если ассет есть), распаковывает в `pad2-os/rootfs/kali-assets/camera-stack`, после чего `scripts/kali-rootfs-hook.sh` ставит приложение `Camera`, обёртки `camera-switch`/`gst-camera`, автозапуск переинициализации панели, `caihong-kernel-compat.service`, модули/прошивки и libcamera. Файлы `esp/{Image.efi,pad2.dtb,initrd.gz,cmdline.utf16,LINUX.BIN}` из архива заменяют содержимое `/EFI/PAD2/LINUX/` на ESP (оригинальные файлы сохраняются в бэкапе; для их записи из Kali нужен `blockdev --setrw /dev/sda16` и монтирование ESP в rw, либо `fastboot flash esp`).
+Камера работает на ядре 7.3, ядро 7.4 и приватный `camera-stack.tar.gz` больше не требуются:
+- Перед сборкой ядра оба workflow (`pad2-kali-build` и `pad2-kali-native-esp`) добавляют `config/camera-7.3.fragment` к `caihong_defconfig` и запускают `scripts/patch-camera-73.py pad2-linux`. Скрипт скачивает GPL-исходники драйверов камеры из публичного `Osilvfe/linux` (закреплённый коммит `13eb708bbb65`, SHA-256 каждого из 53 файлов встроен в скрипт и проверяется), переносит их в 7.3, адаптирует API (`v4l2_subdev_client_info`, `devm_k*` типизированные аллокации, `phy_get_by_of_node`, scoped endpoint iterator, `GENERIC_PHY_MIPI_DPHY`), включает SCL stretching в `i2c-qcom-cci` и обновляет эндпоинты сенсоров/убирает `dma-coherent` у узла `&camss` в `sm8650-oneplus-caihong.dts`. Эти файлы включены в ключ кэша ядра `caihong-kernel-v8-...` (при первой сборке после обновления ядро пересоберётся один раз). Модули камер собираются как `=m` и через `modroot` попадают внутрь `initramfs` (`build-initramfs.sh` с `MODTREE`) — поэтому в системе они загружаются автоматически.
+- В `pad2-kali-build` libcamera `0.7.2+caihong` и её GStreamer-плагин собираются из публичного исходника `Osilvfe/libcamera` (`scripts/build-libcamera-caihong.sh`, коммит `b297636af143`) в `/opt/caihong-camera-test/camera/...`, а прошивки `CAMERA_ICP.mbn` и все 5 `bps-striping-*.bin` скачиваются из публичного `Osilvfe/caihong-linux-rootfs` с проверкой SHA-256 (`scripts/fetch-camera-firmware.sh`) и копируются в `/usr/lib/firmware/qcom/sm8650/` rootfs. `kernel-compat.sh` на 7.3 намеренно не перезаписывает прошивки (прошивка ICP из OTA несовместима с рабочей BPS-конфигурацией).
+- Все правки ESP (`ramoops`, Bluetooth‑адрес, splash) и пересчёты `LINUX.BIN` в `native-esp` выполняются CI автоматически после правок DTB/initrd. Ручная замена файлов на ESP требует пересчёта `LINUX.BIN` (манифест размеров и SHA-256 четырёх файлов `EFI/PAD2/LINUX/`, CRC32).
 
 Первый запуск занимает **~1–1,5 часа** (ядро ~45–50 минут, потом rootfs и упаковка), повторные — быстрее благодаря кэшу ядра. После успешного завершения:
 

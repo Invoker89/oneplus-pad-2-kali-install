@@ -291,6 +291,31 @@ install -d -m 755 "$R/opt/caihong-camera-test/camera" \
 if [ -d "$ASSETS/camera-stack/opt" ]; then
   cp -a "$ASSETS/camera-stack/opt/." "$R/opt/"
 fi
+# Public-source libcamera (built by scripts/build-libcamera-caihong.sh in CI) takes
+# precedence over any prebuilt copy from camera-stack.tar.gz.
+if [ -d "$ASSETS/camera-libcamera/opt" ]; then
+  cp -a "$ASSETS/camera-libcamera/opt/." "$R/opt/"
+fi
+# BPS-compatible ICP firmware and striping tables into rootfs /usr/lib/firmware.
+# initramfs init merges rootfs /usr/lib/firmware into the runtime firmware tmpfs
+# (its own /lib/firmware has no CAMERA_ICP.mbn or striping tables, so these win).
+if [ -d "$ASSETS/camera-firmware/qcom" ]; then
+  install -d -m 755 "$R/usr/lib/firmware"
+  cp -a "$ASSETS/camera-firmware/." "$R/usr/lib/firmware/"
+fi
+cat > "$R/usr/local/bin/camera-preview" <<'EOF'
+#!/bin/sh
+export LD_LIBRARY_PATH=/opt/caihong-camera-test/camera/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export GST_PLUGIN_PATH=/opt/caihong-camera-test/camera/lib/gstreamer-1.0${GST_PLUGIN_PATH:+:$GST_PLUGIN_PATH}
+exec gst-launch-1.0 libcamerasrc camera-name=/base/soc@0/cci@ac15000/i2c-bus@0/camera@10 ! video/x-raw,width=1632,height=1224 ! queue ! videoconvert ! videoflip method=rotate-180 ! queue ! xvimagesink
+EOF
+cat > "$R/usr/local/bin/camera-preview-rear" <<'EOF'
+#!/bin/sh
+export LD_LIBRARY_PATH=/opt/caihong-camera-test/camera/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export GST_PLUGIN_PATH=/opt/caihong-camera-test/camera/lib/gstreamer-1.0${GST_PLUGIN_PATH:+:$GST_PLUGIN_PATH}
+exec gst-launch-1.0 libcamerasrc camera-name=/base/soc@0/cci@ac15000/i2c-bus@1/camera@36 ! video/x-raw,width=2104,height=1560 ! queue ! videoconvert ! videoflip method=rotate-180 ! queue ! xvimagesink
+EOF
+chmod 755 "$R/usr/local/bin/camera-preview" "$R/usr/local/bin/camera-preview-rear"
 install -m 755 "$ASSETS/camera-switch.py" "$R/opt/caihong-camera-test/camera-switch.py"
 install -m 644 "$ASSETS/camera-modules.list" "$R/opt/caihong-camera-test/caihong-modules.list"
 install -m 644 "$ASSETS/camera-modules-late.list" "$R/opt/caihong-camera-test/caihong-modules-late.list"

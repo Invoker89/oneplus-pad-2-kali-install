@@ -34,7 +34,7 @@ This repository contains **everything in one place**: the guide, GitHub Actions 
 - Onboard on-screen keyboard starts minimized in the tray; a guard restarts it after Xfce panel restarts so the tray icon does not disappear.
 - Original OnePlus Pad 2 Smart Keyboard (pogo pins + touchpad): keyboard, touchpad pointer, one-finger tap = left click, bottom-right corner tap = right click, two-finger scroll; two/three-finger taps are disabled. Firmware KA026_A_1.5.2 is supported by scripts/patch-pogo-touchpad.py; the synaptics Xorg config is baked into the image.
 - Pad 2 settings are baked into `rootfs.img`: 30 % brightness at boot, stable dongle names (`wlanac`, `wlanac2`, `wlanusb`, built-in stays `wlan0`), rtw88 USB2 mode, Wi-Fi powersave off, `us,ru` keyboard layout with Alt+Shift toggle.
-- Camera works: one **Camera** desktop icon opens a live preview with a front (SC820CS, 1632x1224) / rear (SC1320CS, 2104x1560) switch button. It uses Osilvfe's `7.4.0-g13eb708bbb65` kernel and `libcamera 0.7.2+caihong`; proprietary modules, firmware and libcamera live in the private `pad2-artifacts` release as `camera-stack.tar.gz` and are never committed to the public repository.
+- Camera works **directly on the 7.3 kernel (`7.3.0-caihong`)** — no separate 7.4 kernel or ESP required. At CI build time the verified camera stack from `Osilvfe/linux` (`13eb708bbb65`) is ported into 7.3: `camss`/CSIPHY, BPS (`qcom-camera-icp-bps`), ICP (`qcom_camera_icp`) and sensor drivers (`sc820cs`/`sc1320cs`/`gt9772`). Camera modules are packed **inside `initramfs`**, so they load automatically at boot (initramfs mounts tmpfs over `/usr/lib/modules` and copies its own `/lib/modules` there). One **Camera** desktop icon opens live `libcamera 0.7.2+caihong` / GStreamer preview with a front (SC820CS, `1632x1224`) / rear (SC1320CS, `2104x1560`) switch button and a rotation button (**180°** by default). Libcamera is built in CI from public `Osilvfe/libcamera` (`b297636a`); `CAMERA_ICP.mbn` and `bps-striping-*` are downloaded from public `Osilvfe/caihong-linux-rootfs` with SHA-256 verification — no private `camera-stack.tar.gz` is needed and no blobs are committed.
 - Default timezone is `Europe/Moscow` (MSK, UTC+3); after boot an Xfce autostart script re-initialises the inherited panel so the screen is not left black.
 - Offline time is restored by the userspace RTC offset service: PMK8550 `/dev/rtc0` is read-only (per `docs/SAFETY.md`) and the UTC delta is stored in `/var/lib/caihong-rtc/offset`.
 
@@ -176,7 +176,7 @@ Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) k
 
 ## Limitations
 
-- Camera works through the Osilvfe 7.4 stack; building an image requires `camera-stack.tar.gz` in the private `pad2-artifacts` release (proprietary blobs are not committed to the public repository).
+- Camera runs on kernel 7.3 with the ported 7.4 `camss`/BPS/ICP stack (verified by actual captures on both sensors). When upgrading from an image that used the 7.4 camera kernel, flash the **new `esp-native-dbg.img`** too: camera modules now live inside its `initrd.gz` (initramfs overwrites `/usr/lib/modules` with its bundled set on boot). Never swap `Image.efi`/`initrd.gz`/`pad2.dtb`/`cmdline.utf16` on the ESP individually without regenerating `LINUX.BIN` (SHA-256 manifest of those four files) — Shelf rejects mismatches with `Compromised Data` (`EFI_COMPROMISED_DATA`).
 - USB-C DisplayPort alt-mode does not work.
 - The PMK8550 RTC is read-only; offline time is restored by the `caihong-rtc-offset` userspace service from the saved UTC offset, and synced over NTP when the network is available.
 - Sleep is disabled; charging together with a USB dongle requires a USB-C hub with PD.
@@ -189,4 +189,4 @@ Before reinstalling Kali (writing a new `rootfs.img` to the `linux` partition) k
 - [docs/FULL.ru.md](docs/FULL.ru.md) — full guide in Russian: layout, installation, ESP, 5 GHz Wi-Fi and dongles, OTA, limitations, rollback, troubleshooting.
 - [docs/FULL.en.md](docs/FULL.en.md) — full guide in English.
 - [docs/BUILD.ru.md](docs/BUILD.ru.md) — how the build works: workflows, input files, reproducibility (Russian).
-- [LICENSE](LICENSE) — GPL-2.0-only. Based on `conasg/pad2-os`, `conasg/pad2-linux` and `Osilvfe/caihong-linux-rootfs` (7.4 kernel and camera stack).
+- [LICENSE](LICENSE) — GPL-2.0-only. Based on `conasg/pad2-os`, `conasg/pad2-linux`, plus camera drivers from `Osilvfe/linux`, libcamera from `Osilvfe/libcamera` and firmware from `Osilvfe/caihong-linux-rootfs`.

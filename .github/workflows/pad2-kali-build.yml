@@ -255,12 +255,21 @@ jobs:
           python3 scripts/patch-pogo-touchpad.py pad2-linux
           git -C pad2-linux diff --stat
 
+      - name: Port the working 7.4 camera stack into 7.3 (camss, sensors, BPS/ICP)
+        run: |
+          set -euo pipefail
+          f=pad2-linux/arch/arm64/configs/caihong_defconfig
+          test -f "$f"
+          cat config/camera-7.3.fragment >> "$f"
+          python3 scripts/patch-camera-73.py pad2-linux
+          git -C pad2-linux diff --stat | tail -n 5
+
       - name: Restore cached kernel build (shared with pad2-kali-native-esp)
         id: kernel-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: pad2-os/out/kernel
-          key: caihong-kernel-v7-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py') }}
+          key: caihong-kernel-v8-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'config/camera-7.3.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py', 'scripts/patch-camera-73.py') }}
 
       - name: Build pad2-linux kernel + DTB + modules from source
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -330,6 +339,16 @@ jobs:
             -v "$PWD/pad2-miracast-out:/out" \
             kalilinux/kali-rolling bash /src/scripts/build-pad2-miracast.sh /out
           file pad2-miracast-out/gnome-network-displays
+
+      - name: Build Caihong libcamera from public source and fetch public camera firmware
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq meson ninja-build pkg-config \
+            python3-yaml python3-jinja2 libglib2.0-dev libgnutls28-dev libudev-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev
+          bash scripts/build-libcamera-caihong.sh pad2-os/rootfs/kali-assets/camera-libcamera
+          bash scripts/fetch-camera-firmware.sh pad2-os/rootfs/kali-assets/camera-firmware
 
       - name: Fetch staged camera stack from pad2-artifacts (private, optional)
         run: |

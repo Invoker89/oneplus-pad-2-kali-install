@@ -173,12 +173,21 @@ jobs:
           python3 scripts/patch-pogo-touchpad.py pad2-linux
           git -C pad2-linux diff --stat
 
+      - name: Port the working 7.4 camera stack into 7.3 (camss, sensors, BPS/ICP)
+        run: |
+          set -euo pipefail
+          f=pad2-linux/arch/arm64/configs/caihong_defconfig
+          test -f "$f"
+          cat config/camera-7.3.fragment >> "$f"
+          python3 scripts/patch-camera-73.py pad2-linux
+          git -C pad2-linux diff --stat | tail -n 5
+
       - name: Restore the cached kernel build
         id: kernel-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: pad2-os/out/kernel
-          key: caihong-kernel-v7-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py') }}
+          key: caihong-kernel-v8-${{ hashFiles('pad2-os/kernel.lock', 'pad2-os/scripts/build/build-kernel.sh', 'config/usb-dongles.fragment', 'config/camera-7.3.fragment', 'scripts/patch-kernel-logs.py', 'scripts/patch-pogo-touchpad.py', 'scripts/patch-camera-73.py') }}
 
       - name: Build the kernel when the cache missed (about 40 minutes)
         if: steps.kernel-cache.outputs.cache-hit != 'true'
